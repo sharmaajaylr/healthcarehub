@@ -16,9 +16,10 @@ interface CreateProfessionalParams {
   availability: string;
   profileImageUrl?: string;
   tags?: string[];
+  consultationFee?: number;
+  consultationModes?: string[];
 }
 
-// Creates a new healthcare professional in the directory.
 export const createProfessional = api<CreateProfessionalParams, Professional>(
   { expose: true, method: "POST", path: "/professionals" },
   async (params) => {
@@ -26,13 +27,16 @@ export const createProfessional = api<CreateProfessionalParams, Professional>(
     const languages = JSON.stringify(params.languages ?? []);
     const tags = JSON.stringify(params.tags ?? []);
     const profileImageUrl = params.profileImageUrl ?? "";
+    const consultationFee = params.consultationFee ?? 500;
+    const consultationModes = JSON.stringify(params.consultationModes ?? ["online", "in-clinic"]);
 
     const row = await db.queryRow<ProfessionalRow>`
-      INSERT INTO professionals (id, name, title, specialty, bio, location, email, phone, years_of_experience, languages, availability, profile_image_url, tags)
+      INSERT INTO professionals (id, name, title, specialty, bio, location, email, phone, years_of_experience, languages, availability, profile_image_url, tags, consultation_fee, consultation_modes)
       VALUES (
         ${id}, ${params.name}, ${params.title}, ${params.specialty}, ${params.bio},
         ${params.location}, ${params.email}, ${params.phone}, ${params.yearsOfExperience},
-        ${languages}, ${params.availability}, ${profileImageUrl}, ${tags}
+        ${languages}, ${params.availability}, ${profileImageUrl}, ${tags},
+        ${consultationFee}, ${consultationModes}
       )
       RETURNING *
     `;

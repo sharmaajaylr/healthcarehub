@@ -13,6 +13,10 @@ export interface Professional {
   profileImageUrl: string;
   tags: string[];
   createdAt: string;
+  rating: number;
+  reviewCount: number;
+  consultationFee: number;
+  consultationModes: string[];
 }
 
 export interface ProfessionalRow {
@@ -30,6 +34,10 @@ export interface ProfessionalRow {
   profile_image_url: string;
   tags: string;
   created_at: Date;
+  rating: number;
+  review_count: number;
+  consultation_fee: number;
+  consultation_modes: string;
 }
 
 export function rowToProfessional(row: ProfessionalRow): Professional {
@@ -48,5 +56,9 @@ export function rowToProfessional(row: ProfessionalRow): Professional {
     profileImageUrl: row.profile_image_url,
     tags: JSON.parse(row.tags),
     createdAt: row.created_at.toISOString(),
+    rating: row.rating,
+    reviewCount: row.review_count,
+    consultationFee: row.consultation_fee,
+    consultationModes: JSON.parse(row.consultation_modes),
   };
 }

@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, Filter, Users } from "lucide-react";
+import { Search, SlidersHorizontal, Users, X } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 
 const SPECIALTIES = [
@@ -27,13 +27,30 @@ const SPECIALTIES = [
   "Gastroenterology",
 ];
 
-export default function ProfessionalsDirectory() {
+const QUICK_PILLS = ["All", "Cardiology", "Dermatology", "Psychiatry", "Neurology", "Endocrinology", "Orthopedics"];
+
+interface Props {
+  externalSearch?: string;
+  externalSpecialty?: string;
+  onSearchConsumed?: () => void;
+}
+
+export default function ProfessionalsDirectory({ externalSearch, externalSpecialty, onSearchConsumed }: Props) {
   const [professionals, setProfessionals] = useState<Professional[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [specialty, setSpecialty] = useState("All Specialties");
+  const [searchTerm, setSearchTerm] = useState(externalSearch ?? "");
+  const [specialty, setSpecialty] = useState(externalSpecialty ?? "All Specialties");
+  const [activeAvailability, setActiveAvailability] = useState<"all" | "available">("all");
   const [selectedProfessional, setSelectedProfessional] = useState<Professional | null>(null);
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (externalSearch !== undefined) { setSearchTerm(externalSearch); onSearchConsumed?.(); }
+  }, [externalSearch]);
+
+  useEffect(() => {
+    if (externalSpecialty !== undefined) { setSpecialty(externalSpecialty); }
+  }, [externalSpecialty]);
 
   const fetchProfessionals = useCallback(async () => {
     setLoading(true);
@@ -42,14 +59,17 @@ export default function ProfessionalsDirectory() {
       if (specialty !== "All Specialties") params.specialty = specialty;
       if (searchTerm.trim()) params.search = searchTerm.trim();
       const resp = await backend.healthcare.listProfessionals(params);
-      setProfessionals(resp.professionals);
+      const filtered = activeAvailability === "available"
+        ? resp.professionals.filter((p) => p.availability === "available")
+        : resp.professionals;
+      setProfessionals(filtered);
     } catch (err) {
       console.error(err);
       toast({ title: "Error", description: "Failed to load professionals.", variant: "destructive" });
     } finally {
       setLoading(false);
     }
-  }, [specialty, searchTerm, toast]);
+  }, [specialty, searchTerm, activeAvailability, toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => fetchProfessionals(), 300);
@@ -68,34 +88,58 @@ export default function ProfessionalsDirectory() {
     }
   };
 
+  const hasActiveFilters = searchTerm || specialty !== "All Specialties" || activeAvailability !== "all";
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       {/* Section Header */}
-      <div className="flex items-center gap-3 mb-8">
-        <div className="p-2 bg-teal-500/10 rounded-lg">
-          <Users className="w-5 h-5 text-teal-400" />
-        </div>
-        <div>
-          <h2 className="text-2xl font-bold text-white">Healthcare Professionals</h2>
-          <p className="text-gray-400 text-sm mt-0.5">
-            {professionals.length} verified experts in our network
-          </p>
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <div className="p-2 bg-teal-500/10 rounded-lg">
+            <Users className="w-5 h-5 text-teal-400" />
+          </div>
+          <div>
+            <h2 className="text-2xl font-bold text-white">Healthcare Professionals</h2>
+            <p className="text-gray-400 text-sm mt-0.5">
+              {loading ? "Loading..." : `${professionals.length} verified experts in our network`}
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-8">
+      {/* Quick specialty pills */}
+      <div className="flex gap-2 overflow-x-auto pb-2 mb-5 scrollbar-none">
+        {QUICK_PILLS.map((pill) => {
+          const isActive = pill === "All" ? specialty === "All Specialties" : specialty === pill;
+          return (
+            <button
+              key={pill}
+              onClick={() => setSpecialty(pill === "All" ? "All Specialties" : pill)}
+              className={`flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium border transition-all ${
+                isActive
+                  ? "bg-teal-500 border-teal-500 text-white shadow-teal-500/30 shadow-md"
+                  : "bg-gray-800/60 border-gray-700 text-gray-400 hover:border-teal-500/40 hover:text-teal-300"
+              }`}
+            >
+              {pill}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filters row */}
+      <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <Input
-            placeholder="Search by name..."
+            placeholder="Search by name, specialty..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-9 bg-gray-900 border-gray-700 text-white placeholder:text-gray-500 focus:border-teal-500 focus:ring-teal-500/20"
+            className="pl-9 bg-gray-900 border-gray-700 text-white placeholder:text-gray-500 focus:border-teal-500"
           />
         </div>
         <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-gray-400 flex-shrink-0" />
+          <SlidersHorizontal className="w-4 h-4 text-gray-400 flex-shrink-0" />
           <Select value={specialty} onValueChange={setSpecialty}>
             <SelectTrigger className="w-52 bg-gray-900 border-gray-700 text-white">
               <SelectValue />
@@ -109,14 +153,32 @@ export default function ProfessionalsDirectory() {
             </SelectContent>
           </Select>
         </div>
-        {(searchTerm || specialty !== "All Specialties") && (
+        <div className="flex gap-2">
+          <button
+            onClick={() => setActiveAvailability("all")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+              activeAvailability === "all" ? "bg-gray-700 border-gray-600 text-white" : "border-gray-700 text-gray-500 hover:border-gray-600"
+            }`}
+          >
+            All
+          </button>
+          <button
+            onClick={() => setActiveAvailability("available")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all flex items-center gap-1.5 ${
+              activeAvailability === "available" ? "bg-green-500/20 border-green-500/40 text-green-300" : "border-gray-700 text-gray-500 hover:border-gray-600"
+            }`}
+          >
+            <span className="w-1.5 h-1.5 bg-green-400 rounded-full" /> Available Now
+          </button>
+        </div>
+        {hasActiveFilters && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => { setSearchTerm(""); setSpecialty("All Specialties"); }}
-            className="text-gray-400 hover:text-white"
+            onClick={() => { setSearchTerm(""); setSpecialty("All Specialties"); setActiveAvailability("all"); }}
+            className="text-gray-400 hover:text-white gap-1.5"
           >
-            Clear
+            <X className="w-3.5 h-3.5" /> Clear
           </Button>
         )}
       </div>
@@ -125,7 +187,7 @@ export default function ProfessionalsDirectory() {
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="bg-gray-900 border border-gray-800 rounded-2xl h-64 animate-pulse" />
+            <div key={i} className="bg-gray-900 border border-gray-800 rounded-2xl h-72 animate-pulse" />
           ))}
         </div>
       ) : professionals.length === 0 ? (
@@ -137,11 +199,7 @@ export default function ProfessionalsDirectory() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {professionals.map((p) => (
-            <ProfessionalCard
-              key={p.id}
-              professional={p}
-              onClick={() => setSelectedProfessional(p)}
-            />
+            <ProfessionalCard key={p.id} professional={p} onClick={() => setSelectedProfessional(p)} />
           ))}
         </div>
       )}

@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import HeroSection from "./components/HeroSection";
+import SpecialtiesSection from "./components/SpecialtiesSection";
 import ProfessionalsDirectory from "./components/ProfessionalsDirectory";
 import AddProfessionalForm from "./components/AddProfessionalForm";
+import Footer from "./components/Footer";
 import { Toaster } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { Stethoscope, Plus, Users } from "lucide-react";
@@ -11,6 +13,25 @@ type View = "directory" | "add";
 export default function App() {
   const [view, setView] = useState<View>("directory");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [heroSearch, setHeroSearch] = useState<string | undefined>(undefined);
+  const [heroSpecialty, setHeroSpecialty] = useState<string | undefined>(undefined);
+  const directoryRef = useRef<HTMLDivElement>(null);
+
+  const scrollToDirectory = () => {
+    directoryRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const handleHeroSearch = (term: string) => {
+    setHeroSearch(term);
+    setView("directory");
+    setTimeout(scrollToDirectory, 100);
+  };
+
+  const handleSpecialtySelect = (specialty: string) => {
+    setHeroSpecialty(specialty);
+    setView("directory");
+    setTimeout(scrollToDirectory, 100);
+  };
 
   const handleAdded = () => {
     setView("directory");
@@ -23,7 +44,7 @@ export default function App() {
       <nav className="border-b border-gray-800 bg-gray-950/80 backdrop-blur-sm sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 cursor-pointer" onClick={() => setView("directory")}>
               <div className="p-2 bg-teal-500/10 rounded-lg">
                 <Stethoscope className="w-5 h-5 text-teal-400" />
               </div>
@@ -58,8 +79,17 @@ export default function App() {
       <main>
         {view === "directory" && (
           <>
-            <HeroSection />
-            <ProfessionalsDirectory key={refreshKey} />
+            <HeroSection onSearch={handleHeroSearch} onSpecialtySelect={handleSpecialtySelect} />
+            <SpecialtiesSection onSelect={handleSpecialtySelect} />
+            <div ref={directoryRef}>
+              <ProfessionalsDirectory
+                key={refreshKey}
+                externalSearch={heroSearch}
+                externalSpecialty={heroSpecialty}
+                onSearchConsumed={() => setHeroSearch(undefined)}
+              />
+            </div>
+            <Footer />
           </>
         )}
         {view === "add" && (

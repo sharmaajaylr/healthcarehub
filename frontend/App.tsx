@@ -28,8 +28,8 @@ export default function App() {
                 <Stethoscope className="w-5 h-5 text-teal-400" />
               </div>
               <div>
-                <span className="font-bold text-white text-lg">HealthConnect</span>
-                <span className="text-teal-400 text-lg font-bold"> Pro</span>
+                <span className="font-bold text-white text-lg">Health Care</span>
+                <span className="text-teal-400 text-lg font-bold"> Hub</span>
               </div>
             </div>
             <div className="flex items-center gap-3">

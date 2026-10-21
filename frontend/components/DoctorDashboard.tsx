@@ -1,0 +1,408 @@
+import { useState, useEffect } from "react";
+import backend from "~backend/client";
+import type { Professional } from "~backend/healthcare/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
+  TrendingUp, IndianRupee, Clock, CalendarDays, Users, CheckCircle2,
+  Loader2, Pencil, ChevronRight, BarChart3, Wallet, CircleDollarSign,
+  AlertCircle,
+} from "lucide-react";
+import { useToast } from "@/components/ui/use-toast";
+import { AuthUser } from "@/lib/auth";
+import { t, LangCode } from "@/lib/i18n";
+
+interface Props {
+  user: AuthUser;
+  lang: LangCode;
+}
+
+interface EarningsSummary {
+  earnings: {
+    id: string; grossAmount: number; platformFee: number;
+    doctorPayout: number; settled: boolean; createdAt: string;
+  }[];
+  totalGross: number;
+  totalPlatformFee: number;
+  totalDoctorPayout: number;
+  settledPayout: number;
+  pendingPayout: number;
+}
+
+interface Booking {
+  id: string; patientName: string; consultationMode: string;
+  requestedAt: string; status: string; contactEmail: string;
+}
+
+export default function DoctorDashboard({ user, lang }: Props) {
+  const [activeTab, setActiveTab] = useState<"overview" | "bookings" | "profile">("overview");
+  const [professional, setProfessional] = useState<Professional | null>(null);
+  const [earnings, setEarnings] = useState<EarningsSummary | null>(null);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [loadingEarnings, setLoadingEarnings] = useState(false);
+  const [loadingBookings, setLoadingBookings] = useState(false);
+  const [profileError, setProfileError] = useState(false);
+  const { toast } = useToast();
+
+  const [editFee, setEditFee] = useState("");
+  const [editAvail, setEditAvail] = useState("");
+  const [editBio, setEditBio] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  useEffect(() => {
+    backend.healthcare.listProfessionals({ search: user.name, limit: 1 })
+      .then((resp) => {
+        if (resp.professionals.length > 0) {
+          const p = resp.professionals[0];
+          setProfessional(p);
+          setEditFee(String(p.consultationFee));
+          setEditAvail(p.availability);
+          setEditBio(p.bio);
+        } else {
+          setProfileError(true);
+        }
+      })
+      .catch(() => setProfileError(true))
+      .finally(() => setLoadingProfile(false));
+  }, [user.name]);
+
+  useEffect(() => {
+    if (!professional) return;
+    setLoadingEarnings(true);
+    backend.platform.getEarnings({ professionalId: professional.id })
+      .then(setEarnings)
+      .catch(console.error)
+      .finally(() => setLoadingEarnings(false));
+
+    setLoadingBookings(true);
+    backend.bookings.listBookingsByProfessional({ id: professional.id })
+      .then((resp) => setBookings(resp.bookings))
+      .catch(console.error)
+      .finally(() => setLoadingBookings(false));
+  }, [professional]);
+
+  const handleSaveProfile = async () => {
+    if (!professional) return;
+    setSavingProfile(true);
+    try {
+      const fee = parseInt(editFee, 10);
+      const updated = await backend.healthcare.updateProfessional({
+        id: professional.id,
+        consultationFee: isNaN(fee) ? professional.consultationFee : fee,
+        availability: editAvail,
+        bio: editBio,
+      });
+      setProfessional(updated);
+      toast({ title: "Profile updated!" });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to update profile.", variant: "destructive" });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  if (loadingProfile) {
+    return (
+      <div className="flex items-center justify-center py-32">
+        <Loader2 className="w-8 h-8 text-teal-400 animate-spin" />
+      </div>
+    );
+  }
+
+  const TABS = [
+    { id: "overview", label: t("dashboard.earnings", lang), icon: BarChart3 },
+    { id: "bookings", label: t("dashboard.bookings", lang), icon: CalendarDays },
+    { id: "profile", label: t("dashboard.editProfile", lang), icon: Pencil },
+  ] as const;
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold text-white">{t("dashboard.title", lang)}</h1>
+        <p className="text-gray-400 mt-1">
+          {t("dashboard.welcome", lang)}, <span className="text-teal-400 font-medium">{user.name}</span>
+        </p>
+      </div>
+
+      {profileError && (
+        <div className="mb-6 flex items-center gap-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4">
+          <AlertCircle className="w-5 h-5 text-amber-400 flex-shrink-0" />
+          <p className="text-amber-300 text-sm">
+            No professional profile linked to your account. Please contact support or add your profile to the directory.
+          </p>
+        </div>
+      )}
+
+      {professional && (
+        <>
+          <div className="flex items-center gap-3 bg-gray-900 border border-gray-800 rounded-2xl p-4 mb-6">
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center font-bold text-white text-lg">
+              {professional.name.split(" ").map((w) => w[0]).join("").slice(0, 2)}
+            </div>
+            <div>
+              <p className="text-white font-semibold">{professional.name}</p>
+              <p className="text-teal-400 text-sm">{professional.specialty}</p>
+            </div>
+            <div className="ml-auto flex items-center gap-4 text-sm text-gray-400">
+              <span className="flex items-center gap-1.5">
+                <Users className="w-4 h-4" /> {professional.reviewCount} reviews
+              </span>
+              <span className="flex items-center gap-1.5 text-yellow-400">
+                ★ {professional.rating.toFixed(1)}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex gap-1 mb-6 bg-gray-900 border border-gray-800 p-1 rounded-xl">
+            {TABS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                onClick={() => setActiveTab(id as typeof activeTab)}
+                className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                  activeTab === id
+                    ? "bg-teal-500 text-white shadow"
+                    : "text-gray-400 hover:text-white"
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span className="hidden sm:inline">{label}</span>
+              </button>
+            ))}
+          </div>
+
+          {activeTab === "overview" && (
+            <div className="space-y-6">
+              {loadingEarnings ? (
+                <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 text-teal-400 animate-spin" /></div>
+              ) : earnings ? (
+                <>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <EarningCard
+                      icon={<Wallet className="w-5 h-5 text-teal-400" />}
+                      label={t("dashboard.totalEarned", lang)}
+                      value={`₹${earnings.totalDoctorPayout.toLocaleString()}`}
+                      sub={`Gross ₹${earnings.totalGross.toLocaleString()}`}
+                      color="teal"
+                    />
+                    <EarningCard
+                      icon={<Clock className="w-5 h-5 text-amber-400" />}
+                      label={t("dashboard.pendingPayout", lang)}
+                      value={`₹${earnings.pendingPayout.toLocaleString()}`}
+                      color="amber"
+                    />
+                    <EarningCard
+                      icon={<CheckCircle2 className="w-5 h-5 text-green-400" />}
+                      label={t("dashboard.settled", lang)}
+                      value={`₹${earnings.settledPayout.toLocaleString()}`}
+                      color="green"
+                    />
+                    <EarningCard
+                      icon={<CircleDollarSign className="w-5 h-5 text-purple-400" />}
+                      label={t("dashboard.platformCut", lang)}
+                      value={`₹${earnings.totalPlatformFee.toLocaleString()}`}
+                      color="purple"
+                    />
+                  </div>
+
+                  <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
+                    <div className="flex items-center justify-between px-5 py-4 border-b border-gray-800">
+                      <h3 className="font-semibold text-white flex items-center gap-2">
+                        <TrendingUp className="w-4 h-4 text-teal-400" /> Fee Split Model
+                      </h3>
+                    </div>
+                    <div className="p-5">
+                      <div className="flex items-center gap-3 mb-4">
+                        <div className="flex-1 bg-gray-800 rounded-full h-4 overflow-hidden">
+                          <div className="h-full flex">
+                            <div className="w-[70%] bg-teal-500 rounded-l-full" />
+                            <div className="w-[30%] bg-gray-600 rounded-r-full" />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="bg-teal-500/10 border border-teal-500/20 rounded-xl p-4">
+                          <p className="text-xs text-teal-400 mb-1">{t("dashboard.yourCut", lang)}</p>
+                          <p className="text-3xl font-bold text-white">70%</p>
+                          <p className="text-xs text-gray-400 mt-1">Direct to your account</p>
+                        </div>
+                        <div className="bg-gray-800/60 border border-gray-700 rounded-xl p-4">
+                          <p className="text-xs text-gray-400 mb-1">{t("dashboard.platformCut", lang)}</p>
+                          <p className="text-3xl font-bold text-gray-300">30%</p>
+                          <p className="text-xs text-gray-500 mt-1">Operations & support</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {earnings.earnings.length > 0 && (
+                    <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
+                      <div className="px-5 py-4 border-b border-gray-800">
+                        <h3 className="font-semibold text-white">Recent Transactions</h3>
+                      </div>
+                      <div className="divide-y divide-gray-800">
+                        {earnings.earnings.slice(0, 8).map((e) => (
+                          <div key={e.id} className="flex items-center justify-between px-5 py-3.5">
+                            <div>
+                              <p className="text-sm text-white">Booking #{e.id.slice(-6)}</p>
+                              <p className="text-xs text-gray-500">{new Date(e.createdAt).toLocaleDateString()}</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-sm font-semibold text-teal-400">+₹{e.doctorPayout}</p>
+                              <p className="text-xs text-gray-500">Gross ₹{e.grossAmount}</p>
+                            </div>
+                            <div className={`ml-4 text-xs px-2.5 py-1 rounded-full ${e.settled ? "bg-green-500/15 text-green-400" : "bg-amber-500/15 text-amber-400"}`}>
+                              {e.settled ? "Settled" : "Pending"}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-center py-12 text-gray-500">No earnings data yet.</div>
+              )}
+            </div>
+          )}
+
+          {activeTab === "bookings" && (
+            <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-gray-800">
+                <h3 className="font-semibold text-white flex items-center gap-2">
+                  <CalendarDays className="w-4 h-4 text-teal-400" /> {t("dashboard.bookings", lang)}
+                </h3>
+              </div>
+              {loadingBookings ? (
+                <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 text-teal-400 animate-spin" /></div>
+              ) : bookings.length === 0 ? (
+                <div className="text-center py-16 text-gray-500">No bookings yet.</div>
+              ) : (
+                <div className="divide-y divide-gray-800">
+                  {bookings.map((b) => (
+                    <div key={b.id} className="flex items-center gap-4 px-5 py-4">
+                      <div className="w-9 h-9 rounded-xl bg-teal-500/10 flex items-center justify-center flex-shrink-0">
+                        {b.consultationMode === "online"
+                          ? <span className="text-teal-400 text-xs font-bold">VID</span>
+                          : <span className="text-purple-400 text-xs font-bold">CLN</span>
+                        }
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-white truncate">{b.patientName}</p>
+                        <p className="text-xs text-gray-500">{b.contactEmail}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-xs text-gray-400">{new Date(b.requestedAt).toLocaleString()}</p>
+                        <span className={`text-xs px-2 py-0.5 rounded-full ${
+                          b.status === "confirmed" ? "bg-green-500/15 text-green-400"
+                          : b.status === "cancelled" ? "bg-red-500/15 text-red-400"
+                          : "bg-amber-500/15 text-amber-400"
+                        }`}>
+                          {b.status}
+                        </span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-gray-600" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === "profile" && (
+            <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6 space-y-5">
+              <h3 className="font-semibold text-white flex items-center gap-2">
+                <Pencil className="w-4 h-4 text-teal-400" /> {t("dashboard.editProfile", lang)}
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs text-gray-400 mb-1.5 block">Consultation Fee (₹)</label>
+                  <div className="relative">
+                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                    <Input
+                      type="number"
+                      min={0}
+                      value={editFee}
+                      onChange={(e) => setEditFee(e.target.value)}
+                      className="pl-9 bg-gray-800 border-gray-700 text-white"
+                    />
+                  </div>
+                  {editFee && (
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <div className="bg-teal-500/10 border border-teal-500/20 rounded-lg px-3 py-2 text-center">
+                        <p className="text-xs text-teal-400">You earn</p>
+                        <p className="text-sm font-bold text-white">₹{Math.round(parseFloat(editFee || "0") * 0.7)}</p>
+                      </div>
+                      <div className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-center">
+                        <p className="text-xs text-gray-500">Platform</p>
+                        <p className="text-sm font-bold text-gray-300">₹{Math.round(parseFloat(editFee || "0") * 0.3)}</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-xs text-gray-400 mb-1.5 block">Availability Status</label>
+                  <Select value={editAvail} onValueChange={setEditAvail}>
+                    <SelectTrigger className="bg-gray-800 border-gray-700 text-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-gray-900 border-gray-700">
+                      <SelectItem value="available" className="text-green-300">Available</SelectItem>
+                      <SelectItem value="busy" className="text-amber-300">Busy</SelectItem>
+                      <SelectItem value="unavailable" className="text-red-300">Unavailable</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-gray-400 mb-1.5 block">Bio / About</label>
+                <Textarea
+                  value={editBio}
+                  onChange={(e) => setEditBio(e.target.value)}
+                  rows={4}
+                  className="bg-gray-800 border-gray-700 text-white resize-none"
+                />
+              </div>
+
+              <Button
+                onClick={handleSaveProfile}
+                disabled={savingProfile}
+                className="bg-teal-500 hover:bg-teal-600 text-white flex items-center gap-2"
+              >
+                {savingProfile && <Loader2 className="w-4 h-4 animate-spin" />}
+                {savingProfile ? "Saving..." : t("common.save", lang)}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function EarningCard({ icon, label, value, sub, color }: {
+  icon: React.ReactNode; label: string; value: string; sub?: string;
+  color: "teal" | "amber" | "green" | "purple";
+}) {
+  const colors = {
+    teal: "border-teal-500/20 bg-teal-500/5",
+    amber: "border-amber-500/20 bg-amber-500/5",
+    green: "border-green-500/20 bg-green-500/5",
+    purple: "border-purple-500/20 bg-purple-500/5",
+  };
+  return (
+    <div className={`border ${colors[color]} bg-gray-900 rounded-2xl p-4`}>
+      <div className="flex items-center gap-2 mb-3">{icon}<span className="text-xs text-gray-400">{label}</span></div>
+      <p className="text-2xl font-bold text-white">{value}</p>
+      {sub && <p className="text-xs text-gray-500 mt-1">{sub}</p>}
+    </div>
+  );
+}

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Search, SlidersHorizontal, Users, X, ChevronLeft, ChevronRight, Tag, MapPin, ArrowUpDown } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import { t, LangCode } from "@/lib/i18n";
 
 const SPECIALTIES = [
   "All Specialties",
@@ -52,9 +53,10 @@ interface Props {
   externalSearch?: string;
   externalSpecialty?: string;
   onSearchConsumed?: () => void;
+  lang?: LangCode;
 }
 
-export default function ProfessionalsDirectory({ externalSearch, externalSpecialty, onSearchConsumed }: Props) {
+export default function ProfessionalsDirectory({ externalSearch, externalSpecialty, onSearchConsumed, lang = "en" }: Props) {
   const [professionals, setProfessionals] = useState<Professional[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -161,9 +163,9 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
             <Users className="w-5 h-5 text-teal-400" />
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-white">Healthcare Professionals</h2>
+            <h2 className="text-2xl font-bold text-white">{t("directory.title", lang)}</h2>
             <p className="text-gray-400 text-sm mt-0.5">
-              {loading ? "Loading..." : `${total} verified experts in our network`}
+              {loading ? t("directory.loading", lang) : `${total} ${t("directory.subtitle", lang)}`}
             </p>
           </div>
         </div>

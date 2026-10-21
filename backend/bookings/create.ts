@@ -22,7 +22,9 @@ export const createBooking = api<CreateBookingParams, Booking>(
     const requestedAt = new Date(params.requestedAt);
     if (isNaN(requestedAt.getTime())) throw APIError.invalidArgument("requestedAt must be a valid ISO date string");
 
-    const professional = await db.queryRow<{ id: string }>`SELECT id FROM professionals WHERE id = ${params.professionalId}`;
+    const professional = await db.queryRow<{ id: string; consultation_fee: number }>`
+      SELECT id, consultation_fee FROM professionals WHERE id = ${params.professionalId}
+    `;
     if (!professional) throw APIError.notFound(`Professional "${params.professionalId}" not found`);
 
     const id = `bk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -32,6 +34,24 @@ export const createBooking = api<CreateBookingParams, Booking>(
       VALUES (${id}, ${params.professionalId}, ${params.patientName.trim()}, ${params.contactEmail.trim()}, ${params.consultationMode}, ${requestedAt}, 'pending')
       RETURNING *
     `;
+
+    const gross = professional.consultation_fee;
+    if (gross > 0) {
+      const platformPct = 0.30;
+      const doctorPct = 0.70;
+      const earningId = `earn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      await db.exec`
+        INSERT INTO doctor_earnings (id, professional_id, booking_id, gross_amount, platform_fee, doctor_payout)
+        VALUES (
+          ${earningId},
+          ${params.professionalId},
+          ${id},
+          ${gross},
+          ${Math.round(gross * platformPct)},
+          ${Math.round(gross * doctorPct)}
+        )
+      `;
+    }
 
     return rowToBooking(row!);
   }

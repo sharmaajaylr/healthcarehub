@@ -69,8 +69,7 @@ export default function HeroSection({ onSearch, onSpecialtySelect }: Props) {
               </span>
             </div>
             <p className="text-gray-300 text-base leading-relaxed mb-5 max-w-2xl">
-              Former clinical physician turned digital health advocate. Combining evidence-based medicine with
-              approachable communication to make complex health topics understandable for everyone.
+              Navigating oral and maxillofacial procedures can feel overwhelming. Combining surgical expertise with evidence-based medicine, I work closely alongside top Maxillofacial specialists to ensure every surgical procedure is seamless, safe, and precise. But modern healthcare is about more than technical skill—it's about clarity and trust. I break down complex medical jargon into clear, comforting conversations, empowering you to feel informed, confident, and cared for every step of the way.
             </p>
             <div className="flex flex-wrap gap-2 justify-center lg:justify-start mb-6">
               {["Preventive Care", "Nutrition", "Mental Wellness", "Chronic Disease"].map((tag) => (

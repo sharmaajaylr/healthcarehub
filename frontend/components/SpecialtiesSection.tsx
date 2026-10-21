@@ -11,7 +11,7 @@ const SPECIALTIES = [
   { label: "Ophthalmology", icon: Eye, color: "text-blue-400", bg: "bg-blue-500/10 border-blue-500/20 hover:bg-blue-500/20" },
   { label: "Pediatrics", icon: Baby, color: "text-pink-400", bg: "bg-pink-500/10 border-pink-500/20 hover:bg-pink-500/20" },
   { label: "General Medicine", icon: Stethoscope, color: "text-teal-400", bg: "bg-teal-500/10 border-teal-500/20 hover:bg-teal-500/20" },
-  { label: "Cardiology", icon: Activity, color: "text-red-400", bg: "bg-red-500/10 border-red-500/20 hover:bg-red-500/20" },
+  { label: "Gastroenterology", icon: Activity, color: "text-red-400", bg: "bg-red-500/10 border-red-500/20 hover:bg-red-500/20" },
   { label: "Psychiatry", icon: Smile, color: "text-cyan-400", bg: "bg-cyan-500/10 border-cyan-500/20 hover:bg-cyan-500/20" },
   { label: "Endocrinology", icon: Pill, color: "text-green-400", bg: "bg-green-500/10 border-green-500/20 hover:bg-green-500/20" },
   { label: "Dermatology", icon: Microscope, color: "text-orange-400", bg: "bg-orange-500/10 border-orange-500/20 hover:bg-orange-500/20" },

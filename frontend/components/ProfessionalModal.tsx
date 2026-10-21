@@ -19,11 +19,13 @@ import {
 import {
   MapPin, Phone, Mail, Clock, Globe, Star, CheckCircle2, Trash2,
   Video, Building2, IndianRupee, CalendarDays, ThumbsUp, Pencil, X, Loader2,
+  MessageSquare, Send,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { getInitials, getAvatarColor } from "@/lib/professionalUtils";
 import backend from "~backend/client";
 import { useToast } from "@/components/ui/use-toast";
+import type { Review } from "~backend/healthcare/createReview";
 
 interface Props {
   professional: Professional;
@@ -45,11 +47,19 @@ interface EditForm {
   tags: string;
 }
 
+interface BookingForm {
+  patientName: string;
+  contactEmail: string;
+  requestedAt: string;
+}
+
 export default function ProfessionalModal({ professional: p, onClose, onDelete, onUpdated }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [selectedMode, setSelectedMode] = useState<"online" | "in-clinic">(
     p.consultationModes.includes("online") ? "online" : "in-clinic"
   );
+  const [bookingForm, setBookingForm] = useState<BookingForm>({ patientName: "", contactEmail: "", requestedAt: "" });
+  const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [booked, setBooked] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -65,17 +75,39 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
     availability: p.availability,
     tags: p.tags.join(", "),
   });
+
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewForm, setReviewForm] = useState({ reviewerName: "", rating: "5", comment: "" });
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+
   const { toast } = useToast();
 
   const isFeatured = p.isFeatured;
   const initials = getInitials(p.name);
   const avatarColor = getAvatarColor(p.name);
 
-  const renderStars = (rating: number) => {
+  const fetchReviews = useCallback(async () => {
+    setReviewsLoading(true);
+    try {
+      const resp = await backend.healthcare.listReviews({ id: p.id });
+      setReviews(resp.reviews);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, [p.id]);
+
+  useEffect(() => {
+    fetchReviews();
+  }, [fetchReviews]);
+
+  const renderStars = (rating: number, size = "w-4 h-4") => {
     return Array.from({ length: 5 }).map((_, i) => (
       <Star
         key={i}
-        className={`w-4 h-4 ${i < Math.floor(rating) ? "text-yellow-400 fill-yellow-400" : "text-gray-600"}`}
+        className={`${size} ${i < Math.floor(rating) ? "text-yellow-400 fill-yellow-400" : "text-gray-600"}`}
       />
     ));
   };
@@ -110,6 +142,64 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
       toast({ title: "Error", description: msg, variant: "destructive" });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleBookAppointment = async () => {
+    if (!bookingForm.patientName.trim()) {
+      toast({ title: "Error", description: "Please enter your name.", variant: "destructive" });
+      return;
+    }
+    if (!bookingForm.contactEmail.trim()) {
+      toast({ title: "Error", description: "Please enter your email.", variant: "destructive" });
+      return;
+    }
+    if (!bookingForm.requestedAt) {
+      toast({ title: "Error", description: "Please select a preferred date and time.", variant: "destructive" });
+      return;
+    }
+    setBookingSubmitting(true);
+    try {
+      await backend.bookings.createBooking({
+        professionalId: p.id,
+        patientName: bookingForm.patientName.trim(),
+        contactEmail: bookingForm.contactEmail.trim(),
+        consultationMode: selectedMode,
+        requestedAt: new Date(bookingForm.requestedAt).toISOString(),
+      });
+      setBooked(true);
+      toast({ title: "Appointment Requested!", description: "Your booking request has been submitted." });
+    } catch (err: unknown) {
+      console.error(err);
+      const msg = err instanceof Error ? err.message : "Failed to submit booking.";
+      toast({ title: "Error", description: msg, variant: "destructive" });
+    } finally {
+      setBookingSubmitting(false);
+    }
+  };
+
+  const handleSubmitReview = async () => {
+    if (!reviewForm.reviewerName.trim()) {
+      toast({ title: "Error", description: "Please enter your name.", variant: "destructive" });
+      return;
+    }
+    setReviewSubmitting(true);
+    try {
+      await backend.healthcare.createReview({
+        id: p.id,
+        reviewerName: reviewForm.reviewerName.trim(),
+        rating: parseInt(reviewForm.rating, 10),
+        comment: reviewForm.comment.trim(),
+      });
+      setReviewForm({ reviewerName: "", rating: "5", comment: "" });
+      toast({ title: "Review Submitted", description: "Thank you for your feedback!" });
+      fetchReviews();
+    } catch (err: unknown) {
+      console.error(err);
+      const msg = err instanceof Error ? err.message : "Failed to submit review.";
+      toast({ title: "Error", description: msg, variant: "destructive" });
+    } finally {
+      setReviewSubmitting(false);
     }
   };
 
@@ -189,62 +279,31 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-gray-400 mb-1 block">Name *</label>
-                  <Input
-                    value={editForm.name}
-                    onChange={(e) => handleEditField("name", e.target.value)}
-                    className="bg-gray-900 border-gray-700 text-white text-sm"
-                  />
+                  <Input value={editForm.name} onChange={(e) => handleEditField("name", e.target.value)} className="bg-gray-900 border-gray-700 text-white text-sm" />
                 </div>
                 <div>
                   <label className="text-xs text-gray-400 mb-1 block">Title *</label>
-                  <Input
-                    value={editForm.title}
-                    onChange={(e) => handleEditField("title", e.target.value)}
-                    className="bg-gray-900 border-gray-700 text-white text-sm"
-                  />
+                  <Input value={editForm.title} onChange={(e) => handleEditField("title", e.target.value)} className="bg-gray-900 border-gray-700 text-white text-sm" />
                 </div>
                 <div>
                   <label className="text-xs text-gray-400 mb-1 block">Specialty *</label>
-                  <Input
-                    value={editForm.specialty}
-                    onChange={(e) => handleEditField("specialty", e.target.value)}
-                    className="bg-gray-900 border-gray-700 text-white text-sm"
-                  />
+                  <Input value={editForm.specialty} onChange={(e) => handleEditField("specialty", e.target.value)} className="bg-gray-900 border-gray-700 text-white text-sm" />
                 </div>
                 <div>
                   <label className="text-xs text-gray-400 mb-1 block">Email *</label>
-                  <Input
-                    type="email"
-                    value={editForm.email}
-                    onChange={(e) => handleEditField("email", e.target.value)}
-                    className="bg-gray-900 border-gray-700 text-white text-sm"
-                  />
+                  <Input type="email" value={editForm.email} onChange={(e) => handleEditField("email", e.target.value)} className="bg-gray-900 border-gray-700 text-white text-sm" />
                 </div>
                 <div>
                   <label className="text-xs text-gray-400 mb-1 block">Phone</label>
-                  <Input
-                    value={editForm.phone}
-                    onChange={(e) => handleEditField("phone", e.target.value)}
-                    className="bg-gray-900 border-gray-700 text-white text-sm"
-                  />
+                  <Input value={editForm.phone} onChange={(e) => handleEditField("phone", e.target.value)} className="bg-gray-900 border-gray-700 text-white text-sm" />
                 </div>
                 <div>
                   <label className="text-xs text-gray-400 mb-1 block">Location</label>
-                  <Input
-                    value={editForm.location}
-                    onChange={(e) => handleEditField("location", e.target.value)}
-                    className="bg-gray-900 border-gray-700 text-white text-sm"
-                  />
+                  <Input value={editForm.location} onChange={(e) => handleEditField("location", e.target.value)} className="bg-gray-900 border-gray-700 text-white text-sm" />
                 </div>
                 <div>
                   <label className="text-xs text-gray-400 mb-1 block">Years of Experience</label>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={editForm.yearsOfExperience}
-                    onChange={(e) => handleEditField("yearsOfExperience", e.target.value)}
-                    className="bg-gray-900 border-gray-700 text-white text-sm"
-                  />
+                  <Input type="number" min={0} value={editForm.yearsOfExperience} onChange={(e) => handleEditField("yearsOfExperience", e.target.value)} className="bg-gray-900 border-gray-700 text-white text-sm" />
                 </div>
                 <div>
                   <label className="text-xs text-gray-400 mb-1 block">Availability</label>
@@ -262,39 +321,18 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
               </div>
               <div>
                 <label className="text-xs text-gray-400 mb-1 block">Tags (comma-separated)</label>
-                <Input
-                  value={editForm.tags}
-                  onChange={(e) => handleEditField("tags", e.target.value)}
-                  className="bg-gray-900 border-gray-700 text-white text-sm"
-                  placeholder="e.g. Cardiology, Heart Health"
-                />
+                <Input value={editForm.tags} onChange={(e) => handleEditField("tags", e.target.value)} className="bg-gray-900 border-gray-700 text-white text-sm" placeholder="e.g. Cardiology, Heart Health" />
               </div>
               <div>
                 <label className="text-xs text-gray-400 mb-1 block">Bio</label>
-                <Textarea
-                  value={editForm.bio}
-                  onChange={(e) => handleEditField("bio", e.target.value)}
-                  className="bg-gray-900 border-gray-700 text-white text-sm resize-none"
-                  rows={3}
-                />
+                <Textarea value={editForm.bio} onChange={(e) => handleEditField("bio", e.target.value)} className="bg-gray-900 border-gray-700 text-white text-sm resize-none" rows={3} />
               </div>
               <div className="flex gap-2 pt-1">
-                <Button
-                  onClick={handleSave}
-                  disabled={saving}
-                  className="bg-teal-500 hover:bg-teal-600 text-white font-semibold flex items-center gap-2"
-                >
+                <Button onClick={handleSave} disabled={saving} className="bg-teal-500 hover:bg-teal-600 text-white font-semibold flex items-center gap-2">
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                   {saving ? "Saving..." : "Save Changes"}
                 </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() => setEditing(false)}
-                  disabled={saving}
-                  className="text-gray-400 hover:text-white"
-                >
-                  Cancel
-                </Button>
+                <Button variant="ghost" onClick={() => setEditing(false)} disabled={saving} className="text-gray-400 hover:text-white">Cancel</Button>
               </div>
             </div>
           ) : null}
@@ -333,33 +371,67 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
               )}
             </div>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-gray-400 text-xs mb-0.5">Consultation Fee</p>
-                {p.consultationFee === 0 ? (
-                  <p className="text-green-400 font-bold text-lg">Free</p>
-                ) : (
-                  <div className="flex items-center gap-0.5">
-                    <IndianRupee className="w-4 h-4 text-white" />
-                    <span className="text-white font-bold text-lg">{p.consultationFee}</span>
+            {!booked ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-gray-400 mb-1 block">Your Name *</label>
+                    <Input
+                      placeholder="Full name"
+                      value={bookingForm.patientName}
+                      onChange={(e) => setBookingForm((f) => ({ ...f, patientName: e.target.value }))}
+                      className="bg-gray-900 border-gray-700 text-white text-sm placeholder:text-gray-600"
+                    />
                   </div>
-                )}
-              </div>
-              {booked ? (
-                <div className="flex items-center gap-2 text-green-400 text-sm font-semibold">
-                  <CheckCircle2 className="w-5 h-5 fill-green-400 text-gray-900" />
-                  Appointment Requested!
+                  <div>
+                    <label className="text-xs text-gray-400 mb-1 block">Contact Email *</label>
+                    <Input
+                      type="email"
+                      placeholder="your@email.com"
+                      value={bookingForm.contactEmail}
+                      onChange={(e) => setBookingForm((f) => ({ ...f, contactEmail: e.target.value }))}
+                      className="bg-gray-900 border-gray-700 text-white text-sm placeholder:text-gray-600"
+                    />
+                  </div>
                 </div>
-              ) : (
-                <Button
-                  onClick={() => setBooked(true)}
-                  disabled={p.availability === "unavailable"}
-                  className="bg-teal-500 hover:bg-teal-600 text-white font-semibold px-6 disabled:opacity-50"
-                >
-                  Book Appointment
-                </Button>
-              )}
-            </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Preferred Date & Time *</label>
+                  <Input
+                    type="datetime-local"
+                    value={bookingForm.requestedAt}
+                    onChange={(e) => setBookingForm((f) => ({ ...f, requestedAt: e.target.value }))}
+                    className="bg-gray-900 border-gray-700 text-white text-sm"
+                  />
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <div>
+                    <p className="text-gray-400 text-xs mb-0.5">Consultation Fee</p>
+                    {p.consultationFee === 0 ? (
+                      <p className="text-green-400 font-bold text-lg">Free</p>
+                    ) : (
+                      <div className="flex items-center gap-0.5">
+                        <IndianRupee className="w-4 h-4 text-white" />
+                        <span className="text-white font-bold text-lg">{p.consultationFee}</span>
+                      </div>
+                    )}
+                  </div>
+                  <Button
+                    onClick={handleBookAppointment}
+                    disabled={p.availability === "unavailable" || bookingSubmitting}
+                    className="bg-teal-500 hover:bg-teal-600 text-white font-semibold px-6 disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {bookingSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                    Book Appointment
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2 py-4">
+                <CheckCircle2 className="w-10 h-10 text-green-400 fill-green-400/20" />
+                <p className="text-green-400 font-semibold">Appointment Requested!</p>
+                <p className="text-gray-400 text-xs text-center">We'll confirm your booking at {bookingForm.contactEmail}.</p>
+              </div>
+            )}
           </div>
 
           {/* Bio */}
@@ -392,6 +464,85 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
               <InfoRow icon={<Clock className="w-4 h-4 text-teal-400" />} label="Experience" value={`${p.yearsOfExperience} years`} />
               <InfoRow icon={<Globe className="w-4 h-4 text-teal-400" />} label="Languages" value={p.languages.join(", ")} />
             </div>
+          </div>
+
+          {/* Reviews */}
+          <div>
+            <h4 className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3 flex items-center gap-2">
+              <MessageSquare className="w-3.5 h-3.5" /> Reviews
+            </h4>
+
+            <div className="bg-gray-800/50 border border-gray-700 rounded-2xl p-4 mb-4 space-y-3">
+              <p className="text-xs text-gray-400 font-medium">Leave a Review</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-gray-500 mb-1 block">Your Name *</label>
+                  <Input
+                    placeholder="Name"
+                    value={reviewForm.reviewerName}
+                    onChange={(e) => setReviewForm((f) => ({ ...f, reviewerName: e.target.value }))}
+                    className="bg-gray-900 border-gray-700 text-white text-sm placeholder:text-gray-600"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-500 mb-1 block">Rating *</label>
+                  <Select value={reviewForm.rating} onValueChange={(v) => setReviewForm((f) => ({ ...f, rating: v }))}>
+                    <SelectTrigger className="bg-gray-900 border-gray-700 text-white text-sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-gray-900 border-gray-700">
+                      {[5, 4, 3, 2, 1].map((n) => (
+                        <SelectItem key={n} value={String(n)} className="text-gray-200 focus:bg-teal-500/20">
+                          {"★".repeat(n)} ({n})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 mb-1 block">Comment</label>
+                <Textarea
+                  placeholder="Share your experience..."
+                  value={reviewForm.comment}
+                  onChange={(e) => setReviewForm((f) => ({ ...f, comment: e.target.value }))}
+                  className="bg-gray-900 border-gray-700 text-white text-sm resize-none placeholder:text-gray-600"
+                  rows={2}
+                />
+              </div>
+              <Button
+                onClick={handleSubmitReview}
+                disabled={reviewSubmitting}
+                size="sm"
+                className="bg-teal-500 hover:bg-teal-600 text-white flex items-center gap-2"
+              >
+                {reviewSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                Submit Review
+              </Button>
+            </div>
+
+            {reviewsLoading ? (
+              <div className="space-y-2">
+                {[1, 2].map((i) => (
+                  <div key={i} className="h-16 bg-gray-800 rounded-xl animate-pulse" />
+                ))}
+              </div>
+            ) : reviews.length === 0 ? (
+              <p className="text-gray-500 text-sm text-center py-4">No reviews yet. Be the first to review!</p>
+            ) : (
+              <div className="space-y-3">
+                {reviews.map((r) => (
+                  <div key={r.id} className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-3">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-sm font-medium text-white">{r.reviewerName}</span>
+                      <div className="flex items-center gap-0.5">{renderStars(r.rating, "w-3 h-3")}</div>
+                    </div>
+                    {r.comment && <p className="text-gray-400 text-xs leading-relaxed">{r.comment}</p>}
+                    <p className="text-gray-600 text-xs mt-1">{new Date(r.createdAt).toLocaleDateString()}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Actions */}

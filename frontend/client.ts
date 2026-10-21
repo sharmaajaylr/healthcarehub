@@ -33,7 +33,10 @@ const BROWSER = typeof globalThis === "object" && ("window" in globalThis);
  * Client is an API client for the  Encore application.
  */
 export class Client {
+    public readonly auth: auth.ServiceClient
+    public readonly bookings: bookings.ServiceClient
     public readonly healthcare: healthcare.ServiceClient
+    public readonly platform: platform.ServiceClient
     private readonly options: ClientOptions
     private readonly target: string
 
@@ -48,7 +51,10 @@ export class Client {
         this.target = target
         this.options = options ?? {}
         const base = new BaseClient(this.target, this.options)
+        this.auth = new auth.ServiceClient(base)
+        this.bookings = new bookings.ServiceClient(base)
         this.healthcare = new healthcare.ServiceClient(base)
+        this.platform = new platform.ServiceClient(base)
     }
 
     /**
@@ -82,10 +88,107 @@ export interface ClientOptions {
 /**
  * Import the endpoint handlers to derive the types for the client.
  */
+import { login as api_auth_login_login } from "~backend/auth/login";
+import { logout as api_auth_logout_logout } from "~backend/auth/logout";
+import { me as api_auth_me_me } from "~backend/auth/me";
+import { register as api_auth_register_register } from "~backend/auth/register";
+
+export namespace auth {
+
+    export class ServiceClient {
+        private baseClient: BaseClient
+
+        constructor(baseClient: BaseClient) {
+            this.baseClient = baseClient
+            this.login = this.login.bind(this)
+            this.logout = this.logout.bind(this)
+            this.me = this.me.bind(this)
+            this.register = this.register.bind(this)
+        }
+
+        public async login(params: RequestType<typeof api_auth_login_login>): Promise<ResponseType<typeof api_auth_login_login>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/auth/login`, {method: "POST", body: JSON.stringify(params)})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_auth_login_login>
+        }
+
+        public async logout(params: RequestType<typeof api_auth_logout_logout>): Promise<void> {
+            // Convert our params into the objects we need for the request
+            const headers = makeRecord<string, string>({
+                authorization: params.authorization,
+            })
+
+            await this.baseClient.callTypedAPI(`/auth/logout`, {headers, method: "POST", body: undefined})
+        }
+
+        public async me(params: RequestType<typeof api_auth_me_me>): Promise<ResponseType<typeof api_auth_me_me>> {
+            // Convert our params into the objects we need for the request
+            const headers = makeRecord<string, string>({
+                authorization: params.authorization,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/auth/me`, {headers, method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_auth_me_me>
+        }
+
+        public async register(params: RequestType<typeof api_auth_register_register>): Promise<ResponseType<typeof api_auth_register_register>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/auth/register`, {method: "POST", body: JSON.stringify(params)})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_auth_register_register>
+        }
+    }
+}
+
+/**
+ * Import the endpoint handlers to derive the types for the client.
+ */
+import { createBooking as api_bookings_create_createBooking } from "~backend/bookings/create";
+import { getBooking as api_bookings_get_getBooking } from "~backend/bookings/get";
+import { listBookingsByProfessional as api_bookings_listByProfessional_listBookingsByProfessional } from "~backend/bookings/listByProfessional";
+
+export namespace bookings {
+
+    export class ServiceClient {
+        private baseClient: BaseClient
+
+        constructor(baseClient: BaseClient) {
+            this.baseClient = baseClient
+            this.createBooking = this.createBooking.bind(this)
+            this.getBooking = this.getBooking.bind(this)
+            this.listBookingsByProfessional = this.listBookingsByProfessional.bind(this)
+        }
+
+        public async createBooking(params: RequestType<typeof api_bookings_create_createBooking>): Promise<ResponseType<typeof api_bookings_create_createBooking>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/bookings`, {method: "POST", body: JSON.stringify(params)})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_bookings_create_createBooking>
+        }
+
+        public async getBooking(params: { id: string }): Promise<ResponseType<typeof api_bookings_get_getBooking>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/bookings/${encodeURIComponent(params.id)}`, {method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_bookings_get_getBooking>
+        }
+
+        public async listBookingsByProfessional(params: { id: string }): Promise<ResponseType<typeof api_bookings_listByProfessional_listBookingsByProfessional>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/professionals/${encodeURIComponent(params.id)}/bookings`, {method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_bookings_listByProfessional_listBookingsByProfessional>
+        }
+    }
+}
+
+/**
+ * Import the endpoint handlers to derive the types for the client.
+ */
 import { createProfessional as api_healthcare_create_createProfessional } from "~backend/healthcare/create";
+import { createReview as api_healthcare_createReview_createReview } from "~backend/healthcare/createReview";
 import { deleteProfessional as api_healthcare_delete_deleteProfessional } from "~backend/healthcare/delete";
 import { getProfessional as api_healthcare_get_getProfessional } from "~backend/healthcare/get";
 import { listProfessionals as api_healthcare_list_listProfessionals } from "~backend/healthcare/list";
+import { listReviews as api_healthcare_listReviews_listReviews } from "~backend/healthcare/listReviews";
+import { getLocations as api_healthcare_locations_getLocations } from "~backend/healthcare/locations";
 import { getProfessionalsStats as api_healthcare_stats_getProfessionalsStats } from "~backend/healthcare/stats";
 import { updateProfessional as api_healthcare_update_updateProfessional } from "~backend/healthcare/update";
 
@@ -97,10 +200,13 @@ export namespace healthcare {
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
             this.createProfessional = this.createProfessional.bind(this)
+            this.createReview = this.createReview.bind(this)
             this.deleteProfessional = this.deleteProfessional.bind(this)
+            this.getLocations = this.getLocations.bind(this)
             this.getProfessional = this.getProfessional.bind(this)
             this.getProfessionalsStats = this.getProfessionalsStats.bind(this)
             this.listProfessionals = this.listProfessionals.bind(this)
+            this.listReviews = this.listReviews.bind(this)
             this.updateProfessional = this.updateProfessional.bind(this)
         }
 
@@ -110,6 +216,19 @@ export namespace healthcare {
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_create_createProfessional>
         }
 
+        public async createReview(params: RequestType<typeof api_healthcare_createReview_createReview>): Promise<ResponseType<typeof api_healthcare_createReview_createReview>> {
+            // Construct the body with only the fields which we want encoded within the body (excluding query string or header fields)
+            const body: Record<string, any> = {
+                comment:      params.comment,
+                rating:       params.rating,
+                reviewerName: params.reviewerName,
+            }
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/professionals/${encodeURIComponent(params.id)}/reviews`, {method: "POST", body: JSON.stringify(body)})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_createReview_createReview>
+        }
+
         /**
          * Deletes a healthcare professional from the directory.
          */
@@ -117,6 +236,12 @@ export namespace healthcare {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI(`/professionals/${encodeURIComponent(params.id)}`, {method: "DELETE", body: undefined})
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_delete_deleteProfessional>
+        }
+
+        public async getLocations(): Promise<ResponseType<typeof api_healthcare_locations_getLocations>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/professionals/locations`, {method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_locations_getLocations>
         }
 
         /**
@@ -142,6 +267,7 @@ export namespace healthcare {
                 location:     params.location,
                 offset:       params.offset === undefined ? undefined : String(params.offset),
                 search:       params.search,
+                sortBy:       params.sortBy,
                 specialty:    params.specialty,
                 tag:          params.tag,
             })
@@ -151,11 +277,19 @@ export namespace healthcare {
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_list_listProfessionals>
         }
 
+        public async listReviews(params: { id: string }): Promise<ResponseType<typeof api_healthcare_listReviews_listReviews>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/professionals/${encodeURIComponent(params.id)}/reviews`, {method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_listReviews_listReviews>
+        }
+
         public async updateProfessional(params: RequestType<typeof api_healthcare_update_updateProfessional>): Promise<ResponseType<typeof api_healthcare_update_updateProfessional>> {
             // Construct the body with only the fields which we want encoded within the body (excluding query string or header fields)
             const body: Record<string, any> = {
                 availability:      params.availability,
                 bio:               params.bio,
+                consultationFee:   params.consultationFee,
+                consultationModes: params.consultationModes,
                 email:             params.email,
                 languages:         params.languages,
                 location:          params.location,
@@ -171,6 +305,57 @@ export namespace healthcare {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI(`/professionals/${encodeURIComponent(params.id)}`, {method: "PUT", body: JSON.stringify(body)})
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_update_updateProfessional>
+        }
+    }
+}
+
+/**
+ * Import the endpoint handlers to derive the types for the client.
+ */
+import {
+    getConfig as api_platform_config_getConfig,
+    getFeeBreakdown as api_platform_config_getFeeBreakdown
+} from "~backend/platform/config";
+import { getEarnings as api_platform_earnings_getEarnings } from "~backend/platform/earnings";
+
+export namespace platform {
+
+    export class ServiceClient {
+        private baseClient: BaseClient
+
+        constructor(baseClient: BaseClient) {
+            this.baseClient = baseClient
+            this.getConfig = this.getConfig.bind(this)
+            this.getEarnings = this.getEarnings.bind(this)
+            this.getFeeBreakdown = this.getFeeBreakdown.bind(this)
+        }
+
+        public async getConfig(): Promise<ResponseType<typeof api_platform_config_getConfig>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/platform/config`, {method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_platform_config_getConfig>
+        }
+
+        public async getEarnings(params: RequestType<typeof api_platform_earnings_getEarnings>): Promise<ResponseType<typeof api_platform_earnings_getEarnings>> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                professionalId: params.professionalId,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/platform/earnings`, {query, method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_platform_earnings_getEarnings>
+        }
+
+        public async getFeeBreakdown(params: RequestType<typeof api_platform_config_getFeeBreakdown>): Promise<ResponseType<typeof api_platform_config_getFeeBreakdown>> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                consultationFee: String(params.consultationFee),
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/platform/fee-breakdown`, {query, method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_platform_config_getFeeBreakdown>
         }
     }
 }

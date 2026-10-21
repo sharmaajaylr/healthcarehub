@@ -2,6 +2,8 @@ import { api, APIError } from "encore.dev/api";
 import { db } from "../db";
 import { Professional, rowToProfessional, ProfessionalRow, VALID_AVAILABILITIES, validateEmail } from "./types";
 
+const VALID_MODES = ["online", "in-clinic"];
+
 interface UpdateProfessionalParams {
   id: string;
   name?: string;
@@ -16,6 +18,8 @@ interface UpdateProfessionalParams {
   availability?: string;
   profileImageUrl?: string;
   tags?: string[];
+  consultationFee?: number;
+  consultationModes?: string[];
 }
 
 export const updateProfessional = api<UpdateProfessionalParams, Professional>(
@@ -35,6 +39,16 @@ export const updateProfessional = api<UpdateProfessionalParams, Professional>(
       throw APIError.invalidArgument("yearsOfExperience must be a non-negative integer");
     if (fields.availability !== undefined && !(VALID_AVAILABILITIES as string[]).includes(fields.availability))
       throw APIError.invalidArgument(`availability must be one of: ${VALID_AVAILABILITIES.join(", ")}`);
+    if (fields.consultationFee !== undefined && (!Number.isInteger(fields.consultationFee) || fields.consultationFee < 0))
+      throw APIError.invalidArgument("consultationFee must be a non-negative integer");
+    if (fields.consultationModes !== undefined) {
+      if (fields.consultationModes.length === 0)
+        throw APIError.invalidArgument("consultationModes must not be empty");
+      for (const mode of fields.consultationModes) {
+        if (!VALID_MODES.includes(mode))
+          throw APIError.invalidArgument(`consultationModes values must be one of: ${VALID_MODES.join(", ")}`);
+      }
+    }
 
     const existing = await db.queryRow<ProfessionalRow>`
       SELECT * FROM professionals WHERE id = ${id}
@@ -55,6 +69,8 @@ export const updateProfessional = api<UpdateProfessionalParams, Professional>(
     const availability = fields.availability ?? existing.availability;
     const profileImageUrl = fields.profileImageUrl ?? existing.profile_image_url;
     const tags = fields.tags ? JSON.stringify(fields.tags) : existing.tags;
+    const consultationFee = fields.consultationFee ?? existing.consultation_fee;
+    const consultationModes = fields.consultationModes ? JSON.stringify(fields.consultationModes) : existing.consultation_modes;
 
     const row = await db.queryRow<ProfessionalRow>`
       UPDATE professionals
@@ -70,7 +86,9 @@ export const updateProfessional = api<UpdateProfessionalParams, Professional>(
         languages = ${languages},
         availability = ${availability},
         profile_image_url = ${profileImageUrl},
-        tags = ${tags}
+        tags = ${tags},
+        consultation_fee = ${consultationFee},
+        consultation_modes = ${consultationModes}
       WHERE id = ${id}
       RETURNING *
     `;

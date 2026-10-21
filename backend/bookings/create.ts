@@ -1,0 +1,38 @@
+import { api, APIError } from "encore.dev/api";
+import { db } from "../db";
+import { Booking, BookingRow, rowToBooking, validateEmail, VALID_MODES, ConsultationMode } from "./types";
+
+interface CreateBookingParams {
+  professionalId: string;
+  patientName: string;
+  contactEmail: string;
+  consultationMode: ConsultationMode;
+  requestedAt: string;
+}
+
+export const createBooking = api<CreateBookingParams, Booking>(
+  { expose: true, method: "POST", path: "/bookings" },
+  async (params) => {
+    if (!params.patientName.trim()) throw APIError.invalidArgument("patientName must not be empty");
+    if (!params.contactEmail.trim()) throw APIError.invalidArgument("contactEmail must not be empty");
+    if (!validateEmail(params.contactEmail)) throw APIError.invalidArgument("contactEmail must be a valid email");
+    if (!(VALID_MODES as string[]).includes(params.consultationMode))
+      throw APIError.invalidArgument(`consultationMode must be one of: ${VALID_MODES.join(", ")}`);
+
+    const requestedAt = new Date(params.requestedAt);
+    if (isNaN(requestedAt.getTime())) throw APIError.invalidArgument("requestedAt must be a valid ISO date string");
+
+    const professional = await db.queryRow<{ id: string }>`SELECT id FROM professionals WHERE id = ${params.professionalId}`;
+    if (!professional) throw APIError.notFound(`Professional "${params.professionalId}" not found`);
+
+    const id = `bk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const row = await db.queryRow<BookingRow>`
+      INSERT INTO bookings (id, professional_id, patient_name, contact_email, consultation_mode, requested_at, status)
+      VALUES (${id}, ${params.professionalId}, ${params.patientName.trim()}, ${params.contactEmail.trim()}, ${params.consultationMode}, ${requestedAt}, 'pending')
+      RETURNING *
+    `;
+
+    return rowToBooking(row!);
+  }
+);

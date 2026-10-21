@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, SlidersHorizontal, Users, X, ChevronLeft, ChevronRight, Tag } from "lucide-react";
+import { Search, SlidersHorizontal, Users, X, ChevronLeft, ChevronRight, Tag, MapPin, ArrowUpDown } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 
 const SPECIALTIES = [
@@ -36,6 +36,14 @@ const ALL_TAGS = [
   "Therapy", "Diabetes", "Thyroid", "Gut Health", "Liver", "Digestive",
 ];
 
+const SORT_OPTIONS = [
+  { value: "default", label: "Default" },
+  { value: "rating", label: "Highest Rated" },
+  { value: "experience", label: "Most Experienced" },
+  { value: "fee_asc", label: "Fee: Low to High" },
+  { value: "fee_desc", label: "Fee: High to Low" },
+];
+
 const PAGE_SIZE = 6;
 
 type AvailabilityFilter = "all" | "available" | "busy" | "unavailable";
@@ -54,11 +62,20 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
   const [specialty, setSpecialty] = useState(externalSpecialty ?? "All Specialties");
   const [availability, setAvailability] = useState<AvailabilityFilter>("all");
   const [selectedTag, setSelectedTag] = useState<string>("");
+  const [sortBy, setSortBy] = useState("default");
+  const [selectedCity, setSelectedCity] = useState("all");
+  const [cities, setCities] = useState<string[]>([]);
   const [page, setPage] = useState(0);
   const [selectedProfessional, setSelectedProfessional] = useState<Professional | null>(null);
   const { toast } = useToast();
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  useEffect(() => {
+    backend.healthcare.getLocations().then((resp) => {
+      setCities(resp.locations);
+    }).catch(console.error);
+  }, []);
 
   useEffect(() => {
     if (externalSearch !== undefined) {
@@ -80,9 +97,11 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
     try {
       const params: {
         specialty?: string;
+        location?: string;
         search?: string;
         availability?: string;
         tag?: string;
+        sortBy?: string;
         limit?: number;
         offset?: number;
       } = {
@@ -93,6 +112,8 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
       if (searchTerm.trim()) params.search = searchTerm.trim();
       if (availability !== "all") params.availability = availability;
       if (selectedTag) params.tag = selectedTag;
+      if (sortBy !== "default") params.sortBy = sortBy;
+      if (selectedCity !== "all") params.location = selectedCity;
 
       const resp = await backend.healthcare.listProfessionals(params);
       setProfessionals(resp.professionals);
@@ -103,7 +124,7 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
     } finally {
       setLoading(false);
     }
-  }, [specialty, searchTerm, availability, selectedTag, page, toast]);
+  }, [specialty, searchTerm, availability, selectedTag, sortBy, selectedCity, page, toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => fetchProfessionals(), 300);
@@ -129,7 +150,7 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
     setSelectedProfessional(updated);
   };
 
-  const hasActiveFilters = searchTerm || specialty !== "All Specialties" || availability !== "all" || selectedTag;
+  const hasActiveFilters = searchTerm || specialty !== "All Specialties" || availability !== "all" || selectedTag || sortBy !== "default" || selectedCity !== "all";
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -169,7 +190,7 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
       </div>
 
       {/* Filters row */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-4">
+      <div className="flex flex-col sm:flex-row gap-3 mb-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <Input
@@ -220,6 +241,8 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
               setSpecialty("All Specialties");
               setAvailability("all");
               setSelectedTag("");
+              setSortBy("default");
+              setSelectedCity("all");
               setPage(0);
             }}
             className="text-gray-400 hover:text-white gap-1.5"
@@ -227,6 +250,41 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
             <X className="w-3.5 h-3.5" /> Clear
           </Button>
         )}
+      </div>
+
+      {/* Second filter row: city + sort */}
+      <div className="flex flex-col sm:flex-row gap-3 mb-4">
+        <div className="flex items-center gap-2">
+          <MapPin className="w-4 h-4 text-gray-400 flex-shrink-0" />
+          <Select value={selectedCity} onValueChange={(v) => { setSelectedCity(v); resetPage(); }}>
+            <SelectTrigger className="w-52 bg-gray-900 border-gray-700 text-white">
+              <SelectValue placeholder="All Cities" />
+            </SelectTrigger>
+            <SelectContent className="bg-gray-900 border-gray-700">
+              <SelectItem value="all" className="text-gray-200 focus:bg-teal-500/20">All Cities</SelectItem>
+              {cities.map((city) => (
+                <SelectItem key={city} value={city} className="text-gray-200 focus:bg-teal-500/20">
+                  {city}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex items-center gap-2">
+          <ArrowUpDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
+          <Select value={sortBy} onValueChange={(v) => { setSortBy(v); resetPage(); }}>
+            <SelectTrigger className="w-48 bg-gray-900 border-gray-700 text-white">
+              <SelectValue placeholder="Sort by" />
+            </SelectTrigger>
+            <SelectContent className="bg-gray-900 border-gray-700">
+              {SORT_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value} className="text-gray-200 focus:bg-teal-500/20">
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {/* Tag cloud */}

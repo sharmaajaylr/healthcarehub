@@ -1,0 +1,75 @@
+import { useState } from "react";
+import HeroSection from "./components/HeroSection";
+import ProfessionalsDirectory from "./components/ProfessionalsDirectory";
+import AddProfessionalForm from "./components/AddProfessionalForm";
+import { Toaster } from "@/components/ui/toaster";
+import { Button } from "@/components/ui/button";
+import { Stethoscope, Plus, Users } from "lucide-react";
+
+type View = "directory" | "add";
+
+export default function App() {
+  const [view, setView] = useState<View>("directory");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const handleAdded = () => {
+    setView("directory");
+    setRefreshKey((k) => k + 1);
+  };
+
+  return (
+    <div className="dark min-h-screen bg-gray-950 text-gray-100">
+      {/* Navigation */}
+      <nav className="border-b border-gray-800 bg-gray-950/80 backdrop-blur-sm sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-teal-500/10 rounded-lg">
+                <Stethoscope className="w-5 h-5 text-teal-400" />
+              </div>
+              <div>
+                <span className="font-bold text-white text-lg">HealthConnect</span>
+                <span className="text-teal-400 text-lg font-bold"> Pro</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setView("directory")}
+                className={`gap-2 ${view === "directory" ? "text-teal-400 bg-teal-500/10" : "text-gray-400 hover:text-white"}`}
+              >
+                <Users className="w-4 h-4" />
+                Directory
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => setView("add")}
+                className="gap-2 bg-teal-500 hover:bg-teal-600 text-white"
+              >
+                <Plus className="w-4 h-4" />
+                Add Professional
+              </Button>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <main>
+        {view === "directory" && (
+          <>
+            <HeroSection />
+            <ProfessionalsDirectory key={refreshKey} />
+          </>
+        )}
+        {view === "add" && (
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+            <AddProfessionalForm onAdded={handleAdded} onCancel={() => setView("directory")} />
+          </div>
+        )}
+      </main>
+
+      <Toaster />
+    </div>
+  );
+}

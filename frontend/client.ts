@@ -86,6 +86,7 @@ import { createProfessional as api_healthcare_create_createProfessional } from "
 import { deleteProfessional as api_healthcare_delete_deleteProfessional } from "~backend/healthcare/delete";
 import { getProfessional as api_healthcare_get_getProfessional } from "~backend/healthcare/get";
 import { listProfessionals as api_healthcare_list_listProfessionals } from "~backend/healthcare/list";
+import { getProfessionalsStats as api_healthcare_stats_getProfessionalsStats } from "~backend/healthcare/stats";
 import { updateProfessional as api_healthcare_update_updateProfessional } from "~backend/healthcare/update";
 
 export namespace healthcare {
@@ -98,6 +99,7 @@ export namespace healthcare {
             this.createProfessional = this.createProfessional.bind(this)
             this.deleteProfessional = this.deleteProfessional.bind(this)
             this.getProfessional = this.getProfessional.bind(this)
+            this.getProfessionalsStats = this.getProfessionalsStats.bind(this)
             this.listProfessionals = this.listProfessionals.bind(this)
             this.updateProfessional = this.updateProfessional.bind(this)
         }
@@ -126,15 +128,22 @@ export namespace healthcare {
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_get_getProfessional>
         }
 
-        /**
-         * Lists all healthcare professionals, with optional filtering by specialty, location, or name search.
-         */
+        public async getProfessionalsStats(): Promise<ResponseType<typeof api_healthcare_stats_getProfessionalsStats>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/professionals/stats`, {method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_stats_getProfessionalsStats>
+        }
+
         public async listProfessionals(params: RequestType<typeof api_healthcare_list_listProfessionals>): Promise<ResponseType<typeof api_healthcare_list_listProfessionals>> {
             // Convert our params into the objects we need for the request
             const query = makeRecord<string, string | string[]>({
-                location:  params.location,
-                search:    params.search,
-                specialty: params.specialty,
+                availability: params.availability,
+                limit:        params.limit === undefined ? undefined : String(params.limit),
+                location:     params.location,
+                offset:       params.offset === undefined ? undefined : String(params.offset),
+                search:       params.search,
+                specialty:    params.specialty,
+                tag:          params.tag,
             })
 
             // Now make the actual call to the API
@@ -142,9 +151,6 @@ export namespace healthcare {
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_list_listProfessionals>
         }
 
-        /**
-         * Updates an existing healthcare professional's details.
-         */
         public async updateProfessional(params: RequestType<typeof api_healthcare_update_updateProfessional>): Promise<ResponseType<typeof api_healthcare_update_updateProfessional>> {
             // Construct the body with only the fields which we want encoded within the body (excluding query string or header fields)
             const body: Record<string, any> = {

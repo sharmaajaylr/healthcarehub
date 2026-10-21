@@ -7,40 +7,67 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   MapPin, Phone, Mail, Clock, Globe, Star, CheckCircle2, Trash2,
-  Video, Building2, IndianRupee, CalendarDays, ThumbsUp,
+  Video, Building2, IndianRupee, CalendarDays, ThumbsUp, Pencil, X, Loader2,
 } from "lucide-react";
 import { useState } from "react";
+import { getInitials, getAvatarColor } from "@/lib/professionalUtils";
+import backend from "~backend/client";
+import { useToast } from "@/components/ui/use-toast";
 
 interface Props {
   professional: Professional;
   onClose: () => void;
   onDelete: (id: string) => void;
+  onUpdated: (p: Professional) => void;
 }
 
-function getInitials(name: string) {
-  return name.split(" ").filter((p) => p.length > 0).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+interface EditForm {
+  name: string;
+  title: string;
+  specialty: string;
+  bio: string;
+  location: string;
+  email: string;
+  phone: string;
+  yearsOfExperience: string;
+  availability: string;
+  tags: string;
 }
 
-function getAvatarColor(name: string) {
-  const colors = [
-    "from-teal-500 to-teal-700", "from-blue-500 to-blue-700",
-    "from-purple-500 to-purple-700", "from-rose-500 to-rose-700",
-    "from-amber-500 to-amber-700", "from-indigo-500 to-indigo-700",
-    "from-emerald-500 to-emerald-700", "from-cyan-500 to-cyan-700",
-  ];
-  return colors[name.charCodeAt(0) % colors.length];
-}
-
-export default function ProfessionalModal({ professional: p, onClose, onDelete }: Props) {
+export default function ProfessionalModal({ professional: p, onClose, onDelete, onUpdated }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [selectedMode, setSelectedMode] = useState<"online" | "in-clinic">(
     p.consultationModes.includes("online") ? "online" : "in-clinic"
   );
   const [booked, setBooked] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editForm, setEditForm] = useState<EditForm>({
+    name: p.name,
+    title: p.title,
+    specialty: p.specialty,
+    bio: p.bio,
+    location: p.location,
+    email: p.email,
+    phone: p.phone,
+    yearsOfExperience: String(p.yearsOfExperience),
+    availability: p.availability,
+    tags: p.tags.join(", "),
+  });
+  const { toast } = useToast();
 
-  const isFeatured = p.id === "dr-sonu-raina-001";
+  const isFeatured = p.isFeatured;
   const initials = getInitials(p.name);
   const avatarColor = getAvatarColor(p.name);
 
@@ -52,6 +79,53 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete }
       />
     ));
   };
+
+  const handleEditField = (field: keyof EditForm, value: string) => {
+    setEditForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const yoe = parseInt(editForm.yearsOfExperience, 10);
+      const updated = await backend.healthcare.updateProfessional({
+        id: p.id,
+        name: editForm.name,
+        title: editForm.title,
+        specialty: editForm.specialty,
+        bio: editForm.bio,
+        location: editForm.location,
+        email: editForm.email,
+        phone: editForm.phone,
+        yearsOfExperience: isNaN(yoe) ? p.yearsOfExperience : yoe,
+        availability: editForm.availability,
+        tags: editForm.tags.split(",").map((t) => t.trim()).filter(Boolean),
+      });
+      onUpdated(updated);
+      setEditing(false);
+      toast({ title: "Saved", description: "Professional details updated successfully." });
+    } catch (err: unknown) {
+      console.error(err);
+      const msg = err instanceof Error ? err.message : "Failed to save changes.";
+      toast({ title: "Error", description: msg, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const availabilityBadgeClass =
+    p.availability === "available"
+      ? "bg-green-500/15 text-green-400 border border-green-500/25"
+      : p.availability === "unavailable"
+      ? "bg-red-500/15 text-red-400 border border-red-500/25"
+      : "bg-amber-500/15 text-amber-400 border border-amber-500/25";
+
+  const availabilityDotClass =
+    p.availability === "available"
+      ? "bg-green-400"
+      : p.availability === "unavailable"
+      ? "bg-red-400"
+      : "bg-amber-400";
 
   return (
     <Dialog open onOpenChange={onClose}>
@@ -78,8 +152,8 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete }
                       ✦ Featured Ambassador
                     </Badge>
                   )}
-                  <Badge className={`text-xs ${p.availability === "available" ? "bg-green-500/15 text-green-400 border border-green-500/25" : "bg-amber-500/15 text-amber-400 border border-amber-500/25"}`}>
-                    <span className={`w-1.5 h-1.5 rounded-full mr-1.5 inline-block ${p.availability === "available" ? "bg-green-400" : "bg-amber-400"}`} />
+                  <Badge className={`text-xs ${availabilityBadgeClass}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full mr-1.5 inline-block ${availabilityDotClass}`} />
                     {p.availability}
                   </Badge>
                 </div>
@@ -87,7 +161,6 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete }
                 <p className="text-teal-400 font-medium text-sm mt-0.5">{p.title}</p>
                 <p className="text-gray-400 text-xs mt-1">{p.specialty} · {p.yearsOfExperience} years experience</p>
 
-                {/* Rating row */}
                 <div className="flex items-center gap-2 mt-2">
                   <div className="flex items-center gap-0.5">{renderStars(p.rating)}</div>
                   <span className="text-yellow-300 text-sm font-bold">{p.rating.toFixed(1)}</span>
@@ -102,6 +175,130 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete }
         </div>
 
         <div className="px-6 pb-6 space-y-5">
+          {/* Edit form */}
+          {editing ? (
+            <div className="bg-gray-800/60 border border-teal-500/30 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between mb-1">
+                <h4 className="text-sm font-semibold text-teal-300 flex items-center gap-2">
+                  <Pencil className="w-4 h-4" /> Edit Details
+                </h4>
+                <button onClick={() => setEditing(false)} className="text-gray-500 hover:text-gray-300 transition-colors">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Name *</label>
+                  <Input
+                    value={editForm.name}
+                    onChange={(e) => handleEditField("name", e.target.value)}
+                    className="bg-gray-900 border-gray-700 text-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Title *</label>
+                  <Input
+                    value={editForm.title}
+                    onChange={(e) => handleEditField("title", e.target.value)}
+                    className="bg-gray-900 border-gray-700 text-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Specialty *</label>
+                  <Input
+                    value={editForm.specialty}
+                    onChange={(e) => handleEditField("specialty", e.target.value)}
+                    className="bg-gray-900 border-gray-700 text-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Email *</label>
+                  <Input
+                    type="email"
+                    value={editForm.email}
+                    onChange={(e) => handleEditField("email", e.target.value)}
+                    className="bg-gray-900 border-gray-700 text-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Phone</label>
+                  <Input
+                    value={editForm.phone}
+                    onChange={(e) => handleEditField("phone", e.target.value)}
+                    className="bg-gray-900 border-gray-700 text-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Location</label>
+                  <Input
+                    value={editForm.location}
+                    onChange={(e) => handleEditField("location", e.target.value)}
+                    className="bg-gray-900 border-gray-700 text-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Years of Experience</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={editForm.yearsOfExperience}
+                    onChange={(e) => handleEditField("yearsOfExperience", e.target.value)}
+                    className="bg-gray-900 border-gray-700 text-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Availability</label>
+                  <Select value={editForm.availability} onValueChange={(v) => handleEditField("availability", v)}>
+                    <SelectTrigger className="bg-gray-900 border-gray-700 text-white text-sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-gray-900 border-gray-700">
+                      <SelectItem value="available" className="text-gray-200 focus:bg-teal-500/20">Available</SelectItem>
+                      <SelectItem value="busy" className="text-gray-200 focus:bg-teal-500/20">Busy</SelectItem>
+                      <SelectItem value="unavailable" className="text-gray-200 focus:bg-teal-500/20">Unavailable</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Tags (comma-separated)</label>
+                <Input
+                  value={editForm.tags}
+                  onChange={(e) => handleEditField("tags", e.target.value)}
+                  className="bg-gray-900 border-gray-700 text-white text-sm"
+                  placeholder="e.g. Cardiology, Heart Health"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Bio</label>
+                <Textarea
+                  value={editForm.bio}
+                  onChange={(e) => handleEditField("bio", e.target.value)}
+                  className="bg-gray-900 border-gray-700 text-white text-sm resize-none"
+                  rows={3}
+                />
+              </div>
+              <div className="flex gap-2 pt-1">
+                <Button
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="bg-teal-500 hover:bg-teal-600 text-white font-semibold flex items-center gap-2"
+                >
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {saving ? "Saving..." : "Save Changes"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => setEditing(false)}
+                  disabled={saving}
+                  className="text-gray-400 hover:text-white"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
           {/* Consultation booking panel */}
           <div className="bg-gray-800/60 border border-gray-700 rounded-2xl p-4">
             <h4 className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
@@ -109,7 +306,6 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete }
               Book a Consultation
             </h4>
 
-            {/* Mode toggle */}
             <div className="flex gap-2 mb-4">
               {p.consultationModes.includes("online") && (
                 <button
@@ -200,7 +396,31 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete }
 
           {/* Actions */}
           <div className="flex items-center justify-between pt-2 border-t border-gray-800">
-            <div>
+            <div className="flex items-center gap-2">
+              {!editing && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setEditForm({
+                      name: p.name,
+                      title: p.title,
+                      specialty: p.specialty,
+                      bio: p.bio,
+                      location: p.location,
+                      email: p.email,
+                      phone: p.phone,
+                      yearsOfExperience: String(p.yearsOfExperience),
+                      availability: p.availability,
+                      tags: p.tags.join(", "),
+                    });
+                    setEditing(true);
+                  }}
+                  className="text-teal-400 hover:text-teal-300 hover:bg-teal-500/10 gap-2"
+                >
+                  <Pencil className="w-4 h-4" /> Edit
+                </Button>
+              )}
               {!confirmDelete ? (
                 <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)} className="text-red-400 hover:text-red-300 hover:bg-red-500/10 gap-2">
                   <Trash2 className="w-4 h-4" /> Remove

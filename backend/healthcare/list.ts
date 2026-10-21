@@ -7,36 +7,58 @@ interface ListProfessionalsParams {
   specialty?: Query<string>;
   location?: Query<string>;
   search?: Query<string>;
+  availability?: Query<string>;
+  tag?: Query<string>;
+  limit?: Query<number>;
+  offset?: Query<number>;
 }
 
 interface ListProfessionalsResponse {
   professionals: Professional[];
+  total: number;
 }
 
-// Lists all healthcare professionals, with optional filtering by specialty, location, or name search.
 export const listProfessionals = api<ListProfessionalsParams, ListProfessionalsResponse>(
   { expose: true, method: "GET", path: "/professionals" },
   async (params) => {
-    let query = "SELECT * FROM professionals WHERE 1=1";
-    const args: (string | number)[] = [];
-    let idx = 1;
+    const specialty = params.specialty ?? null;
+    const location = params.location ? `%${params.location}%` : null;
+    const search = params.search ? `%${params.search}%` : null;
+    const availability = params.availability ?? null;
+    const tag = params.tag ? `%${params.tag}%` : null;
+    const limit = params.limit ?? 100;
+    const offset = params.offset ?? 0;
 
-    if (params.specialty) {
-      query += ` AND LOWER(specialty) = LOWER($${idx++})`;
-      args.push(params.specialty);
-    }
-    if (params.location) {
-      query += ` AND LOWER(location) LIKE LOWER($${idx++})`;
-      args.push(`%${params.location}%`);
-    }
-    if (params.search) {
-      query += ` AND LOWER(name) LIKE LOWER($${idx++})`;
-      args.push(`%${params.search}%`);
+    const countRow = await db.queryRow<{ count: string }>`
+      SELECT COUNT(*) as count FROM professionals
+      WHERE
+        (${specialty}::text IS NULL OR LOWER(specialty) = LOWER(${specialty}::text))
+        AND (${location}::text IS NULL OR LOWER(location) LIKE LOWER(${location}::text))
+        AND (${search}::text IS NULL OR LOWER(name) LIKE LOWER(${search}::text))
+        AND (${availability}::text IS NULL OR LOWER(availability) = LOWER(${availability}::text))
+        AND (${tag}::text IS NULL OR LOWER(tags) LIKE LOWER(${tag}::text))
+    `;
+
+    const rows = await db.query<ProfessionalRow>`
+      SELECT * FROM professionals
+      WHERE
+        (${specialty}::text IS NULL OR LOWER(specialty) = LOWER(${specialty}::text))
+        AND (${location}::text IS NULL OR LOWER(location) LIKE LOWER(${location}::text))
+        AND (${search}::text IS NULL OR LOWER(name) LIKE LOWER(${search}::text))
+        AND (${availability}::text IS NULL OR LOWER(availability) = LOWER(${availability}::text))
+        AND (${tag}::text IS NULL OR LOWER(tags) LIKE LOWER(${tag}::text))
+      ORDER BY is_featured DESC, created_at ASC
+      LIMIT ${limit} OFFSET ${offset}
+    `;
+
+    const professionals: Professional[] = [];
+    for await (const row of rows) {
+      professionals.push(rowToProfessional(row));
     }
 
-    query += " ORDER BY created_at ASC";
-
-    const rows = await db.rawQueryAll<ProfessionalRow>(query, ...args);
-    return { professionals: rows.map(rowToProfessional) };
+    return {
+      professionals,
+      total: parseInt(countRow?.count ?? "0", 10),
+    };
   }
 );

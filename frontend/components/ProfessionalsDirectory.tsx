@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, SlidersHorizontal, Users, X } from "lucide-react";
+import { Search, SlidersHorizontal, Users, X, ChevronLeft, ChevronRight, Tag } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 
 const SPECIALTIES = [
@@ -29,6 +29,17 @@ const SPECIALTIES = [
 
 const QUICK_PILLS = ["All", "Cardiology", "Dermatology", "Psychiatry", "Neurology", "Endocrinology", "Orthopedics"];
 
+const ALL_TAGS = [
+  "AI Influencer", "Preventive Care", "Nutrition", "Mental Wellness", "Chronic Disease",
+  "Cardiology", "Heart Health", "Interventional", "Brain Health", "Cognitive Care",
+  "Sports Medicine", "Joint Replacement", "Skincare", "Cosmetic", "Wellness",
+  "Therapy", "Diabetes", "Thyroid", "Gut Health", "Liver", "Digestive",
+];
+
+const PAGE_SIZE = 6;
+
+type AvailabilityFilter = "all" | "available" | "busy" | "unavailable";
+
 interface Props {
   externalSearch?: string;
   externalSpecialty?: string;
@@ -37,58 +48,88 @@ interface Props {
 
 export default function ProfessionalsDirectory({ externalSearch, externalSpecialty, onSearchConsumed }: Props) {
   const [professionals, setProfessionals] = useState<Professional[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState(externalSearch ?? "");
   const [specialty, setSpecialty] = useState(externalSpecialty ?? "All Specialties");
-  const [activeAvailability, setActiveAvailability] = useState<"all" | "available">("all");
+  const [availability, setAvailability] = useState<AvailabilityFilter>("all");
+  const [selectedTag, setSelectedTag] = useState<string>("");
+  const [page, setPage] = useState(0);
   const [selectedProfessional, setSelectedProfessional] = useState<Professional | null>(null);
   const { toast } = useToast();
 
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
   useEffect(() => {
-    if (externalSearch !== undefined) { setSearchTerm(externalSearch); onSearchConsumed?.(); }
+    if (externalSearch !== undefined) {
+      setSearchTerm(externalSearch);
+      setPage(0);
+      onSearchConsumed?.();
+    }
   }, [externalSearch]);
 
   useEffect(() => {
-    if (externalSpecialty !== undefined) { setSpecialty(externalSpecialty); }
+    if (externalSpecialty !== undefined) {
+      setSpecialty(externalSpecialty);
+      setPage(0);
+    }
   }, [externalSpecialty]);
 
   const fetchProfessionals = useCallback(async () => {
     setLoading(true);
     try {
-      const params: { specialty?: string; search?: string } = {};
+      const params: {
+        specialty?: string;
+        search?: string;
+        availability?: string;
+        tag?: string;
+        limit?: number;
+        offset?: number;
+      } = {
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
+      };
       if (specialty !== "All Specialties") params.specialty = specialty;
       if (searchTerm.trim()) params.search = searchTerm.trim();
+      if (availability !== "all") params.availability = availability;
+      if (selectedTag) params.tag = selectedTag;
+
       const resp = await backend.healthcare.listProfessionals(params);
-      const filtered = activeAvailability === "available"
-        ? resp.professionals.filter((p) => p.availability === "available")
-        : resp.professionals;
-      setProfessionals(filtered);
+      setProfessionals(resp.professionals);
+      setTotal(resp.total);
     } catch (err) {
       console.error(err);
       toast({ title: "Error", description: "Failed to load professionals.", variant: "destructive" });
     } finally {
       setLoading(false);
     }
-  }, [specialty, searchTerm, activeAvailability, toast]);
+  }, [specialty, searchTerm, availability, selectedTag, page, toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => fetchProfessionals(), 300);
     return () => clearTimeout(timer);
   }, [fetchProfessionals]);
 
+  const resetPage = () => setPage(0);
+
   const handleDelete = async (id: string) => {
     try {
       await backend.healthcare.deleteProfessional({ id });
-      setProfessionals((prev) => prev.filter((p) => p.id !== id));
       setSelectedProfessional(null);
       toast({ title: "Deleted", description: "Professional removed from directory." });
+      fetchProfessionals();
     } catch (err) {
       console.error(err);
       toast({ title: "Error", description: "Failed to delete professional.", variant: "destructive" });
     }
   };
 
-  const hasActiveFilters = searchTerm || specialty !== "All Specialties" || activeAvailability !== "all";
+  const handleUpdated = (updated: Professional) => {
+    setProfessionals((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setSelectedProfessional(updated);
+  };
+
+  const hasActiveFilters = searchTerm || specialty !== "All Specialties" || availability !== "all" || selectedTag;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -101,7 +142,7 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
           <div>
             <h2 className="text-2xl font-bold text-white">Healthcare Professionals</h2>
             <p className="text-gray-400 text-sm mt-0.5">
-              {loading ? "Loading..." : `${professionals.length} verified experts in our network`}
+              {loading ? "Loading..." : `${total} verified experts in our network`}
             </p>
           </div>
         </div>
@@ -114,7 +155,7 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
           return (
             <button
               key={pill}
-              onClick={() => setSpecialty(pill === "All" ? "All Specialties" : pill)}
+              onClick={() => { setSpecialty(pill === "All" ? "All Specialties" : pill); resetPage(); }}
               className={`flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium border transition-all ${
                 isActive
                   ? "bg-teal-500 border-teal-500 text-white shadow-teal-500/30 shadow-md"
@@ -128,20 +169,20 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
       </div>
 
       {/* Filters row */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
+      <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <Input
             placeholder="Search by name, specialty..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => { setSearchTerm(e.target.value); resetPage(); }}
             className="pl-9 bg-gray-900 border-gray-700 text-white placeholder:text-gray-500 focus:border-teal-500"
           />
         </div>
         <div className="flex items-center gap-2">
           <SlidersHorizontal className="w-4 h-4 text-gray-400 flex-shrink-0" />
-          <Select value={specialty} onValueChange={setSpecialty}>
-            <SelectTrigger className="w-52 bg-gray-900 border-gray-700 text-white">
+          <Select value={specialty} onValueChange={(v) => { setSpecialty(v); resetPage(); }}>
+            <SelectTrigger className="w-48 bg-gray-900 border-gray-700 text-white">
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="bg-gray-900 border-gray-700">
@@ -153,29 +194,34 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
             </SelectContent>
           </Select>
         </div>
-        <div className="flex gap-2">
-          <button
-            onClick={() => setActiveAvailability("all")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-              activeAvailability === "all" ? "bg-gray-700 border-gray-600 text-white" : "border-gray-700 text-gray-500 hover:border-gray-600"
-            }`}
-          >
-            All
-          </button>
-          <button
-            onClick={() => setActiveAvailability("available")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all flex items-center gap-1.5 ${
-              activeAvailability === "available" ? "bg-green-500/20 border-green-500/40 text-green-300" : "border-gray-700 text-gray-500 hover:border-gray-600"
-            }`}
-          >
-            <span className="w-1.5 h-1.5 bg-green-400 rounded-full" /> Available Now
-          </button>
-        </div>
+        <Select value={availability} onValueChange={(v) => { setAvailability(v as AvailabilityFilter); resetPage(); }}>
+          <SelectTrigger className="w-44 bg-gray-900 border-gray-700 text-white">
+            <SelectValue placeholder="Availability" />
+          </SelectTrigger>
+          <SelectContent className="bg-gray-900 border-gray-700">
+            <SelectItem value="all" className="text-gray-200 focus:bg-teal-500/20">All Availability</SelectItem>
+            <SelectItem value="available" className="text-green-300 focus:bg-green-500/20">
+              <span className="flex items-center gap-2"><span className="w-2 h-2 bg-green-400 rounded-full inline-block" />Available</span>
+            </SelectItem>
+            <SelectItem value="busy" className="text-amber-300 focus:bg-amber-500/20">
+              <span className="flex items-center gap-2"><span className="w-2 h-2 bg-amber-400 rounded-full inline-block" />Busy</span>
+            </SelectItem>
+            <SelectItem value="unavailable" className="text-red-300 focus:bg-red-500/20">
+              <span className="flex items-center gap-2"><span className="w-2 h-2 bg-red-400 rounded-full inline-block" />Unavailable</span>
+            </SelectItem>
+          </SelectContent>
+        </Select>
         {hasActiveFilters && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => { setSearchTerm(""); setSpecialty("All Specialties"); setActiveAvailability("all"); }}
+            onClick={() => {
+              setSearchTerm("");
+              setSpecialty("All Specialties");
+              setAvailability("all");
+              setSelectedTag("");
+              setPage(0);
+            }}
             className="text-gray-400 hover:text-white gap-1.5"
           >
             <X className="w-3.5 h-3.5" /> Clear
@@ -183,10 +229,36 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
         )}
       </div>
 
+      {/* Tag cloud */}
+      <div className="mb-6">
+        <div className="flex items-center gap-2 mb-2">
+          <Tag className="w-3.5 h-3.5 text-gray-500" />
+          <span className="text-xs text-gray-500 font-medium">Filter by tag</span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {ALL_TAGS.map((tag) => {
+            const active = selectedTag === tag;
+            return (
+              <button
+                key={tag}
+                onClick={() => { setSelectedTag(active ? "" : tag); resetPage(); }}
+                className={`text-xs px-3 py-1 rounded-full border transition-all ${
+                  active
+                    ? "bg-teal-500/20 border-teal-500/50 text-teal-300"
+                    : "bg-gray-800/50 border-gray-700 text-gray-400 hover:border-teal-500/30 hover:text-teal-400"
+                }`}
+              >
+                {tag}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Grid */}
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-          {Array.from({ length: 8 }).map((_, i) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {Array.from({ length: PAGE_SIZE }).map((_, i) => (
             <div key={i} className="bg-gray-900 border border-gray-800 rounded-2xl h-72 animate-pulse" />
           ))}
         </div>
@@ -197,10 +269,38 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
           <p className="text-gray-400">Try adjusting your search or filters.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {professionals.map((p) => (
             <ProfessionalCard key={p.id} professional={p} onClick={() => setSelectedProfessional(p)} />
           ))}
+        </div>
+      )}
+
+      {/* Pagination */}
+      {!loading && total > PAGE_SIZE && (
+        <div className="flex items-center justify-center gap-4 mt-8">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            disabled={page === 0}
+            className="border-gray-700 text-gray-300 hover:text-white hover:border-gray-500 gap-1.5 disabled:opacity-40"
+          >
+            <ChevronLeft className="w-4 h-4" /> Previous
+          </Button>
+          <span className="text-sm text-gray-400">
+            Page <span className="text-white font-semibold">{page + 1}</span> of{" "}
+            <span className="text-white font-semibold">{totalPages}</span>
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+            disabled={page >= totalPages - 1}
+            className="border-gray-700 text-gray-300 hover:text-white hover:border-gray-500 gap-1.5 disabled:opacity-40"
+          >
+            Next <ChevronRight className="w-4 h-4" />
+          </Button>
         </div>
       )}
 
@@ -209,6 +309,7 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
           professional={selectedProfessional}
           onClose={() => setSelectedProfessional(null)}
           onDelete={handleDelete}
+          onUpdated={handleUpdated}
         />
       )}
     </div>

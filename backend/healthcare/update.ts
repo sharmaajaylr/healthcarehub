@@ -1,6 +1,6 @@
 import { api, APIError } from "encore.dev/api";
 import { db } from "../db";
-import { Professional, rowToProfessional, ProfessionalRow } from "./types";
+import { Professional, rowToProfessional, ProfessionalRow, VALID_AVAILABILITIES, validateEmail } from "./types";
 
 interface UpdateProfessionalParams {
   id: string;
@@ -18,10 +18,24 @@ interface UpdateProfessionalParams {
   tags?: string[];
 }
 
-// Updates an existing healthcare professional's details.
 export const updateProfessional = api<UpdateProfessionalParams, Professional>(
   { expose: true, method: "PUT", path: "/professionals/:id" },
   async ({ id, ...fields }) => {
+    if (fields.name !== undefined && !fields.name.trim())
+      throw APIError.invalidArgument("name must not be empty");
+    if (fields.title !== undefined && !fields.title.trim())
+      throw APIError.invalidArgument("title must not be empty");
+    if (fields.specialty !== undefined && !fields.specialty.trim())
+      throw APIError.invalidArgument("specialty must not be empty");
+    if (fields.email !== undefined) {
+      if (!fields.email.trim()) throw APIError.invalidArgument("email must not be empty");
+      if (!validateEmail(fields.email)) throw APIError.invalidArgument("email must be a valid email address");
+    }
+    if (fields.yearsOfExperience !== undefined && (!Number.isInteger(fields.yearsOfExperience) || fields.yearsOfExperience < 0))
+      throw APIError.invalidArgument("yearsOfExperience must be a non-negative integer");
+    if (fields.availability !== undefined && !(VALID_AVAILABILITIES as string[]).includes(fields.availability))
+      throw APIError.invalidArgument(`availability must be one of: ${VALID_AVAILABILITIES.join(", ")}`);
+
     const existing = await db.queryRow<ProfessionalRow>`
       SELECT * FROM professionals WHERE id = ${id}
     `;

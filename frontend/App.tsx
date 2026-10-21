@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import HeroSection from "./components/HeroSection";
 import SpecialtiesSection from "./components/SpecialtiesSection";
+import StatsBar from "./components/StatsBar";
 import ProfessionalsDirectory from "./components/ProfessionalsDirectory";
 import AddProfessionalForm from "./components/AddProfessionalForm";
 import Footer from "./components/Footer";
@@ -40,7 +41,6 @@ export default function App() {
 
   return (
     <div className="dark min-h-screen bg-gray-950 text-gray-100">
-      {/* Navigation */}
       <nav className="border-b border-gray-800 bg-gray-950/80 backdrop-blur-sm sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
@@ -81,6 +81,9 @@ export default function App() {
           <>
             <HeroSection onSearch={handleHeroSearch} onSpecialtySelect={handleSpecialtySelect} />
             <SpecialtiesSection onSelect={handleSpecialtySelect} />
+            <div className="border-t border-gray-800/60 bg-gray-900/30">
+              <StatsBar />
+            </div>
             <div ref={directoryRef}>
               <ProfessionalsDirectory
                 key={refreshKey}

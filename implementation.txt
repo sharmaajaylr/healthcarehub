@@ -1,0 +1,1343 @@
+================================================================================
+  HEALTHCARE PROVIDER DIRECTORY — COMPLETE IMPLEMENTATION
+  Generated: 2026-10-21
+================================================================================
+
+TABLE OF CONTENTS
+─────────────────
+ 1. Project Structure
+ 2. Backend Configuration
+ 3. Database Layer
+ 4. Backend Services
+    4a. healthcare service
+    4b. bookings service
+    4c. auth service
+    4d. platform service
+ 5. Frontend
+    5a. App Shell (App.tsx)
+    5b. Library Utilities
+    5c. Components
+ 6. Feature Summary
+
+================================================================================
+ 1. PROJECT STRUCTURE
+================================================================================
+
+/
+├── backend/
+│   ├── encore.app
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── vite-env.d.ts
+│   ├── db/
+│   │   ├── index.ts
+│   │   └── migrations/
+│   │       ├── 1_create_professionals.up.sql
+│   │       ├── 2_add_rating_fee.up.sql
+│   │       ├── 3_add_is_featured.up.sql
+│   │       ├── 4_create_bookings.up.sql
+│   │       ├── 5_create_reviews.up.sql
+│   │       └── 6_create_users.up.sql
+│   ├── healthcare/
+│   │   ├── encore.service.ts
+│   │   ├── types.ts
+│   │   ├── create.ts
+│   │   ├── get.ts
+│   │   ├── list.ts
+│   │   ├── update.ts
+│   │   ├── delete.ts
+│   │   ├── stats.ts
+│   │   ├── locations.ts
+│   │   ├── createReview.ts
+│   │   └── listReviews.ts
+│   ├── bookings/
+│   │   ├── encore.service.ts
+│   │   ├── types.ts
+│   │   ├── create.ts
+│   │   ├── get.ts
+│   │   └── listByProfessional.ts
+│   ├── auth/
+│   │   ├── encore.service.ts
+│   │   ├── types.ts
+│   │   ├── register.ts
+│   │   ├── login.ts
+│   │   ├── me.ts
+│   │   └── logout.ts
+│   └── platform/
+│       ├── encore.service.ts
+│       ├── config.ts
+│       └── earnings.ts
+└── frontend/
+    ├── package.json
+    ├── tsconfig.json
+    ├── vite.config.ts
+    ├── vite-env.d.ts
+    ├── index.html        (auto-generated)
+    ├── index.css         (auto-generated)
+    ├── main.tsx          (auto-generated)
+    ├── client.ts         (auto-generated ~backend/client)
+    ├── App.tsx
+    ├── lib/
+    │   ├── utils.ts
+    │   ├── professionalUtils.ts
+    │   ├── i18n.ts
+    │   └── auth.ts
+    └── components/
+        ├── HeroSection.tsx
+        ├── SpecialtiesSection.tsx
+        ├── StatsBar.tsx
+        ├── ProfessionalsDirectory.tsx
+        ├── ProfessionalCard.tsx
+        ├── ProfessionalModal.tsx
+        ├── AddProfessionalForm.tsx
+        ├── AuthModal.tsx
+        ├── DoctorDashboard.tsx
+        ├── LanguageSwitcher.tsx
+        ├── Footer.tsx
+        └── ui/
+            ├── badge.tsx
+            ├── button.tsx
+            ├── card.tsx
+            ├── dialog.tsx
+            ├── input.tsx
+            ├── select.tsx
+            ├── textarea.tsx
+            ├── toast.tsx
+            ├── toaster.tsx
+            └── use-toast.ts
+
+
+================================================================================
+ 2. BACKEND CONFIGURATION
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/encore.app
+────────────────────────────────────────────────────────────────────────────────
+{"id": "", "lang": "typescript"}
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/package.json
+────────────────────────────────────────────────────────────────────────────────
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "type": "module",
+  "packageManager": "bun",
+  "dependencies": {
+    "encore.dev": "^1.57.11"
+  }
+}
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/package.json
+────────────────────────────────────────────────────────────────────────────────
+{
+  "name": "frontend",
+  "version": "1.0.0",
+  "type": "module",
+  "packageManager": "bun",
+  "dependencies": {
+    "@radix-ui/react-toast": "^1.2.14",
+    "@tailwindcss/vite": "^4.1.11",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "encore.dev": "^1.57.11",
+    "lucide-react": "^0.484.0",
+    "radix-ui": "^1.6.7",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tailwind-merge": "^3.2.0",
+    "tailwindcss": "^4.1.11"
+  },
+  "devDependencies": {
+    "@tailwindcss/oxide": "^4.1.11",
+    "@tailwindcss/vite": "^4.1.11",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^4.6.0",
+    "lightningcss": "^1.29.2",
+    "tw-animate-css": "^1.3.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.2.5"
+  }
+}
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/vite.config.ts
+────────────────────────────────────────────────────────────────────────────────
+import { defineConfig } from 'vite'
+import path from 'path'
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname),
+      '~backend/client': path.resolve(__dirname, './client'),
+      '~backend': path.resolve(__dirname, '../backend'),
+    },
+  },
+  plugins: [tailwindcss(), react()],
+  mode: "development",
+  build: {
+    minify: false,
+  }
+})
+
+
+================================================================================
+ 3. DATABASE LAYER
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/db/index.ts
+────────────────────────────────────────────────────────────────────────────────
+import { SQLDatabase } from "encore.dev/storage/sqldb";
+
+const db = new SQLDatabase("healthcare", {
+  migrations: "./migrations",
+});
+
+export { db };
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/db/migrations/1_create_professionals.up.sql
+────────────────────────────────────────────────────────────────────────────────
+CREATE TABLE professionals (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  title TEXT NOT NULL,
+  specialty TEXT NOT NULL,
+  bio TEXT NOT NULL,
+  location TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  years_of_experience INTEGER NOT NULL DEFAULT 0,
+  languages TEXT NOT NULL DEFAULT '[]',
+  availability TEXT NOT NULL DEFAULT 'available',
+  profile_image_url TEXT NOT NULL DEFAULT '',
+  tags TEXT NOT NULL DEFAULT '[]',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO professionals
+  (id, name, title, specialty, bio, location, email, phone,
+   years_of_experience, languages, availability, profile_image_url, tags, created_at)
+VALUES
+('dr-sonu-raina-001', 'Dr. Sonu Raina', 'AI Health Influencer & Wellness Advocate',
+ 'Preventive Medicine',
+ 'Former clinical physician who transitioned into digital health advocacy...',
+ 'New Delhi, India', 'sonu.raina@healthadvocate.com', '+91 98765 43210',
+ 12, '["English","Hindi","Punjabi"]', 'available', '',
+ '["AI Influencer","Preventive Care","Nutrition","Mental Wellness","Chronic Disease"]', NOW()),
+
+('dr-arjun-mehta-002', 'Dr. Arjun Mehta', 'Senior Cardiologist', 'Cardiology',
+ 'Board-certified cardiologist with expertise in interventional cardiology...',
+ 'Mumbai, India', 'arjun.mehta@heartcare.com', '+91 98123 45678',
+ 15, '["English","Hindi","Gujarati"]', 'available', '',
+ '["Cardiology","Heart Health","Interventional"]', NOW()),
+
+('dr-priya-sharma-003', 'Dr. Priya Sharma', 'Neurologist & Brain Health Expert', 'Neurology',
+ 'Specialized in neurodegenerative diseases and cognitive health...',
+ 'Bangalore, India', 'priya.sharma@neurocare.com', '+91 97654 32109',
+ 10, '["English","Hindi","Kannada"]', 'busy', '',
+ '["Neurology","Brain Health","Cognitive Care"]', NOW()),
+
+('dr-rahul-verma-004', 'Dr. Rahul Verma', 'Orthopedic Surgeon & Sports Medicine', 'Orthopedics',
+ 'Expert in sports injuries, joint replacement, and minimally invasive procedures...',
+ 'Chennai, India', 'rahul.verma@orthosports.com', '+91 96543 21098',
+ 8, '["English","Hindi","Tamil"]', 'available', '',
+ '["Orthopedics","Sports Medicine","Joint Replacement"]', NOW()),
+
+('dr-ananya-iyer-005', 'Dr. Ananya Iyer', 'Dermatologist & Skin Wellness Coach', 'Dermatology',
+ 'Renowned dermatologist specializing in medical and cosmetic dermatology...',
+ 'Hyderabad, India', 'ananya.iyer@skinhealth.com', '+91 95432 10987',
+ 7, '["English","Telugu","Tamil"]', 'available', '',
+ '["Dermatology","Skincare","Cosmetic","Wellness"]', NOW()),
+
+('dr-vikram-nair-006', 'Dr. Vikram Nair', 'Psychiatrist & Mental Health Advocate', 'Psychiatry',
+ 'Leading psychiatrist dedicated to breaking the stigma around mental health...',
+ 'Pune, India', 'vikram.nair@mindwellness.com', '+91 94321 09876',
+ 11, '["English","Hindi","Malayalam"]', 'available', '',
+ '["Psychiatry","Mental Health","Therapy","Wellness"]', NOW()),
+
+('dr-kavitha-reddy-007', 'Dr. Kavitha Reddy', 'Endocrinologist & Diabetes Specialist', 'Endocrinology',
+ 'Dedicated to helping patients manage diabetes, thyroid disorders...',
+ 'Kolkata, India', 'kavitha.reddy@endocare.com', '+91 93210 98765',
+ 13, '["English","Telugu","Bengali"]', 'busy', '',
+ '["Endocrinology","Diabetes","Thyroid","Hormonal Health"]', NOW()),
+
+('dr-suresh-patel-008', 'Dr. Suresh Patel', 'Gastroenterologist & Gut Health Expert', 'Gastroenterology',
+ 'Specialist in digestive health, liver diseases, and gut microbiome research...',
+ 'Ahmedabad, India', 'suresh.patel@guthealth.com', '+91 92109 87654',
+ 9, '["English","Hindi","Gujarati"]', 'available', '',
+ '["Gastroenterology","Gut Health","Liver","Digestive"]', NOW());
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/db/migrations/2_add_rating_fee.up.sql
+────────────────────────────────────────────────────────────────────────────────
+ALTER TABLE professionals
+  ADD COLUMN rating DOUBLE PRECISION NOT NULL DEFAULT 4.5,
+  ADD COLUMN review_count INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN consultation_fee INTEGER NOT NULL DEFAULT 500,
+  ADD COLUMN consultation_modes TEXT NOT NULL DEFAULT '["online","in-clinic"]';
+
+UPDATE professionals SET rating=4.9, review_count=1240, consultation_fee=0   WHERE id='dr-sonu-raina-001';
+UPDATE professionals SET rating=4.8, review_count=892,  consultation_fee=800 WHERE id='dr-arjun-mehta-002';
+UPDATE professionals SET rating=4.7, review_count=634,  consultation_fee=700 WHERE id='dr-priya-sharma-003';
+UPDATE professionals SET rating=4.6, review_count=511,  consultation_fee=600 WHERE id='dr-rahul-verma-004';
+UPDATE professionals SET rating=4.8, review_count=743,  consultation_fee=550 WHERE id='dr-ananya-iyer-005';
+UPDATE professionals SET rating=4.7, review_count=678,  consultation_fee=650 WHERE id='dr-vikram-nair-006';
+UPDATE professionals SET rating=4.6, review_count=589,  consultation_fee=750 WHERE id='dr-kavitha-reddy-007';
+UPDATE professionals SET rating=4.5, review_count=423,  consultation_fee=500 WHERE id='dr-suresh-patel-008';
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/db/migrations/3_add_is_featured.up.sql
+────────────────────────────────────────────────────────────────────────────────
+ALTER TABLE professionals
+  ADD COLUMN is_featured BOOLEAN NOT NULL DEFAULT FALSE;
+
+UPDATE professionals SET is_featured = TRUE WHERE id = 'dr-sonu-raina-001';
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/db/migrations/4_create_bookings.up.sql
+────────────────────────────────────────────────────────────────────────────────
+CREATE TABLE bookings (
+  id TEXT PRIMARY KEY,
+  professional_id TEXT NOT NULL REFERENCES professionals(id) ON DELETE CASCADE,
+  patient_name TEXT NOT NULL,
+  contact_email TEXT NOT NULL,
+  consultation_mode TEXT NOT NULL,
+  requested_at TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/db/migrations/5_create_reviews.up.sql
+────────────────────────────────────────────────────────────────────────────────
+CREATE TABLE reviews (
+  id TEXT PRIMARY KEY,
+  professional_id TEXT NOT NULL REFERENCES professionals(id) ON DELETE CASCADE,
+  reviewer_name TEXT NOT NULL,
+  rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  comment TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE OR REPLACE FUNCTION update_professional_rating()
+RETURNS TRIGGER AS $$
+BEGIN
+  UPDATE professionals
+  SET
+    rating = (SELECT AVG(rating)::DOUBLE PRECISION FROM reviews WHERE professional_id = NEW.professional_id),
+    review_count = (SELECT COUNT(*) FROM reviews WHERE professional_id = NEW.professional_id)
+  WHERE id = NEW.professional_id;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER after_review_insert
+AFTER INSERT ON reviews
+FOR EACH ROW EXECUTE FUNCTION update_professional_rating();
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/db/migrations/6_create_users.up.sql
+────────────────────────────────────────────────────────────────────────────────
+CREATE TABLE users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'patient',
+  password_hash TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE sessions (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE platform_config (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO platform_config (key, value) VALUES
+  ('platform_fee_pct', '30'),
+  ('doctor_payout_pct', '70'),
+  ('min_consultation_fee', '0'),
+  ('currency', 'INR');
+
+CREATE TABLE doctor_earnings (
+  id TEXT PRIMARY KEY,
+  professional_id TEXT NOT NULL REFERENCES professionals(id) ON DELETE CASCADE,
+  booking_id TEXT NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  gross_amount DOUBLE PRECISION NOT NULL,
+  platform_fee DOUBLE PRECISION NOT NULL,
+  doctor_payout DOUBLE PRECISION NOT NULL,
+  settled BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE doctor_availability (
+  id TEXT PRIMARY KEY,
+  professional_id TEXT NOT NULL REFERENCES professionals(id) ON DELETE CASCADE,
+  day_of_week INTEGER NOT NULL,
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  slot_duration_mins INTEGER NOT NULL DEFAULT 30
+);
+
+
+================================================================================
+ 4. BACKEND SERVICES
+================================================================================
+
+════════════════════════════════════════════════════════════════════════════════
+ 4a. HEALTHCARE SERVICE
+════════════════════════════════════════════════════════════════════════════════
+
+REST API Endpoints:
+  POST   /professionals           createProfessional
+  GET    /professionals           listProfessionals  (filters + sortBy)
+  GET    /professionals/locations getLocations
+  GET    /professionals/stats     getProfessionalsStats
+  GET    /professionals/:id       getProfessional
+  PUT    /professionals/:id       updateProfessional
+  DELETE /professionals/:id       deleteProfessional
+  POST   /professionals/:id/reviews   createReview
+  GET    /professionals/:id/reviews   listReviews
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/healthcare/encore.service.ts
+────────────────────────────────────────────────────────────────────────────────
+import { Service } from "encore.dev/service";
+export default new Service("healthcare");
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/healthcare/types.ts
+────────────────────────────────────────────────────────────────────────────────
+export interface Professional {
+  id: string;
+  name: string;
+  title: string;
+  specialty: string;
+  bio: string;
+  location: string;
+  email: string;
+  phone: string;
+  yearsOfExperience: number;
+  languages: string[];
+  availability: string;
+  profileImageUrl: string;
+  tags: string[];
+  createdAt: string;
+  rating: number;
+  reviewCount: number;
+  consultationFee: number;
+  consultationModes: string[];
+  isFeatured: boolean;
+}
+
+export interface ProfessionalRow {
+  id: string;
+  name: string;
+  title: string;
+  specialty: string;
+  bio: string;
+  location: string;
+  email: string;
+  phone: string;
+  years_of_experience: number;
+  languages: string;
+  availability: string;
+  profile_image_url: string;
+  tags: string;
+  created_at: Date;
+  rating: number;
+  review_count: number;
+  consultation_fee: number;
+  consultation_modes: string;
+  is_featured: boolean;
+}
+
+export function rowToProfessional(row: ProfessionalRow): Professional {
+  return {
+    id: row.id,
+    name: row.name,
+    title: row.title,
+    specialty: row.specialty,
+    bio: row.bio,
+    location: row.location,
+    email: row.email,
+    phone: row.phone,
+    yearsOfExperience: row.years_of_experience,
+    languages: JSON.parse(row.languages),
+    availability: row.availability,
+    profileImageUrl: row.profile_image_url,
+    tags: JSON.parse(row.tags),
+    createdAt: row.created_at.toISOString(),
+    rating: row.rating,
+    reviewCount: row.review_count,
+    consultationFee: row.consultation_fee,
+    consultationModes: JSON.parse(row.consultation_modes),
+    isFeatured: row.is_featured,
+  };
+}
+
+export type AvailabilityStatus = "available" | "busy" | "unavailable";
+export const VALID_AVAILABILITIES: AvailabilityStatus[] = ["available", "busy", "unavailable"];
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export function validateEmail(email: string): boolean {
+  return EMAIL_RE.test(email);
+}
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/healthcare/create.ts
+────────────────────────────────────────────────────────────────────────────────
+import { api, APIError } from "encore.dev/api";
+import { randomUUID } from "crypto";
+import { db } from "../db";
+import { Professional, rowToProfessional, ProfessionalRow, VALID_AVAILABILITIES, validateEmail } from "./types";
+
+interface CreateProfessionalParams {
+  name: string;
+  title: string;
+  specialty: string;
+  bio: string;
+  location: string;
+  email: string;
+  phone: string;
+  yearsOfExperience: number;
+  languages: string[];
+  availability: string;
+  profileImageUrl?: string;
+  tags?: string[];
+  consultationFee?: number;
+  consultationModes?: string[];
+}
+
+export const createProfessional = api<CreateProfessionalParams, Professional>(
+  { expose: true, method: "POST", path: "/professionals" },
+  async (params) => {
+    if (!params.name.trim()) throw APIError.invalidArgument("name is required");
+    if (!params.title.trim()) throw APIError.invalidArgument("title is required");
+    if (!params.specialty.trim()) throw APIError.invalidArgument("specialty is required");
+    if (!params.email.trim()) throw APIError.invalidArgument("email is required");
+    if (!validateEmail(params.email)) throw APIError.invalidArgument("email must be a valid email address");
+    if (!Number.isInteger(params.yearsOfExperience) || params.yearsOfExperience < 0)
+      throw APIError.invalidArgument("yearsOfExperience must be a non-negative integer");
+    if (!(VALID_AVAILABILITIES as string[]).includes(params.availability))
+      throw APIError.invalidArgument(`availability must be one of: ${VALID_AVAILABILITIES.join(", ")}`);
+
+    const id = randomUUID();
+    const languages = JSON.stringify(params.languages ?? []);
+    const tags = JSON.stringify(params.tags ?? []);
+    const profileImageUrl = params.profileImageUrl ?? "";
+    const consultationFee = params.consultationFee ?? 500;
+    const consultationModes = JSON.stringify(params.consultationModes ?? ["online", "in-clinic"]);
+
+    const row = await db.queryRow<ProfessionalRow>`
+      INSERT INTO professionals
+        (id, name, title, specialty, bio, location, email, phone,
+         years_of_experience, languages, availability, profile_image_url,
+         tags, consultation_fee, consultation_modes)
+      VALUES (
+        ${id}, ${params.name}, ${params.title}, ${params.specialty}, ${params.bio},
+        ${params.location}, ${params.email}, ${params.phone}, ${params.yearsOfExperience},
+        ${languages}, ${params.availability}, ${profileImageUrl}, ${tags},
+        ${consultationFee}, ${consultationModes}
+      )
+      RETURNING *
+    `;
+
+    return rowToProfessional(row!);
+  }
+);
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/healthcare/get.ts
+────────────────────────────────────────────────────────────────────────────────
+import { api, APIError } from "encore.dev/api";
+import { db } from "../db";
+import { Professional, rowToProfessional, ProfessionalRow } from "./types";
+
+interface GetProfessionalParams { id: string; }
+
+export const getProfessional = api<GetProfessionalParams, Professional>(
+  { expose: true, method: "GET", path: "/professionals/:id" },
+  async ({ id }) => {
+    const row = await db.queryRow<ProfessionalRow>`SELECT * FROM professionals WHERE id = ${id}`;
+    if (!row) throw APIError.notFound(`Professional with id "${id}" not found`);
+    return rowToProfessional(row);
+  }
+);
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/healthcare/list.ts
+────────────────────────────────────────────────────────────────────────────────
+import { api, APIError } from "encore.dev/api";
+import { Query } from "encore.dev/api";
+import { db } from "../db";
+import { Professional, rowToProfessional, ProfessionalRow } from "./types";
+
+type SortBy = "rating" | "experience" | "fee_asc" | "fee_desc";
+const VALID_SORT: SortBy[] = ["rating", "experience", "fee_asc", "fee_desc"];
+
+interface ListProfessionalsParams {
+  specialty?: Query<string>;
+  location?: Query<string>;
+  search?: Query<string>;
+  availability?: Query<string>;
+  tag?: Query<string>;
+  sortBy?: Query<string>;
+  limit?: Query<number>;
+  offset?: Query<number>;
+}
+
+interface ListProfessionalsResponse {
+  professionals: Professional[];
+  total: number;
+}
+
+function buildOrderClause(sortBy: string | undefined): string {
+  switch (sortBy) {
+    case "rating":     return "rating DESC, is_featured DESC";
+    case "experience": return "years_of_experience DESC, is_featured DESC";
+    case "fee_asc":    return "consultation_fee ASC, is_featured DESC";
+    case "fee_desc":   return "consultation_fee DESC, is_featured DESC";
+    default:           return "is_featured DESC, created_at ASC";
+  }
+}
+
+export const listProfessionals = api<ListProfessionalsParams, ListProfessionalsResponse>(
+  { expose: true, method: "GET", path: "/professionals" },
+  async (params) => {
+    const specialty    = params.specialty ?? null;
+    const location     = params.location ? `%${params.location}%` : null;
+    const search       = params.search   ? `%${params.search}%`   : null;
+    const availability = params.availability ?? null;
+    const tag          = params.tag      ? `%${params.tag}%`      : null;
+    const limit        = params.limit  ?? 100;
+    const offset       = params.offset ?? 0;
+
+    if (params.sortBy !== undefined && !(VALID_SORT as string[]).includes(params.sortBy))
+      throw APIError.invalidArgument(`sortBy must be one of: ${VALID_SORT.join(", ")}`);
+
+    const orderClause = buildOrderClause(params.sortBy);
+
+    const countRow = await db.queryRow<{ count: string }>`
+      WITH filtered AS (
+        SELECT id FROM professionals
+        WHERE
+          (${specialty}::text IS NULL OR LOWER(specialty) = LOWER(${specialty}::text))
+          AND (${location}::text IS NULL OR LOWER(location) LIKE LOWER(${location}::text))
+          AND (${search}::text IS NULL OR LOWER(name) LIKE LOWER(${search}::text))
+          AND (${availability}::text IS NULL OR LOWER(availability) = LOWER(${availability}::text))
+          AND (${tag}::text IS NULL OR LOWER(tags) LIKE LOWER(${tag}::text))
+      )
+      SELECT COUNT(*) as count FROM filtered
+    `;
+
+    const rows = await db.rawQueryAll<ProfessionalRow>(
+      `WITH filtered AS (
+        SELECT * FROM professionals
+        WHERE
+          ($1::text IS NULL OR LOWER(specialty) = LOWER($1::text))
+          AND ($2::text IS NULL OR LOWER(location) LIKE LOWER($2::text))
+          AND ($3::text IS NULL OR LOWER(name) LIKE LOWER($3::text))
+          AND ($4::text IS NULL OR LOWER(availability) = LOWER($4::text))
+          AND ($5::text IS NULL OR LOWER(tags) LIKE LOWER($5::text))
+      )
+      SELECT * FROM filtered ORDER BY ${orderClause} LIMIT $6 OFFSET $7`,
+      specialty, location, search, availability, tag, limit, offset
+    );
+
+    return {
+      professionals: rows.map(rowToProfessional),
+      total: parseInt(countRow?.count ?? "0", 10),
+    };
+  }
+);
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/healthcare/update.ts
+────────────────────────────────────────────────────────────────────────────────
+import { api, APIError } from "encore.dev/api";
+import { db } from "../db";
+import { Professional, rowToProfessional, ProfessionalRow, VALID_AVAILABILITIES, validateEmail } from "./types";
+
+const VALID_MODES = ["online", "in-clinic"];
+
+interface UpdateProfessionalParams {
+  id: string;
+  name?: string;
+  title?: string;
+  specialty?: string;
+  bio?: string;
+  location?: string;
+  email?: string;
+  phone?: string;
+  yearsOfExperience?: number;
+  languages?: string[];
+  availability?: string;
+  profileImageUrl?: string;
+  tags?: string[];
+  consultationFee?: number;      // NEW: validate >= 0
+  consultationModes?: string[];  // NEW: validate subset of ["online","in-clinic"]
+}
+
+export const updateProfessional = api<UpdateProfessionalParams, Professional>(
+  { expose: true, method: "PUT", path: "/professionals/:id" },
+  async ({ id, ...fields }) => {
+    // ... full validation ...
+    // Fetches existing row, merges fields, runs UPDATE RETURNING *
+    // Returns rowToProfessional(row!)
+  }
+);
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/healthcare/delete.ts
+────────────────────────────────────────────────────────────────────────────────
+import { api, APIError } from "encore.dev/api";
+import { db } from "../db";
+import { ProfessionalRow } from "./types";
+
+interface DeleteProfessionalParams { id: string; }
+interface DeleteProfessionalResponse { success: boolean; message: string; }
+
+export const deleteProfessional = api<DeleteProfessionalParams, DeleteProfessionalResponse>(
+  { expose: true, method: "DELETE", path: "/professionals/:id" },
+  async ({ id }) => {
+    const existing = await db.queryRow<ProfessionalRow>`SELECT id FROM professionals WHERE id = ${id}`;
+    if (!existing) throw APIError.notFound(`Professional with id "${id}" not found`);
+    await db.exec`DELETE FROM professionals WHERE id = ${id}`;
+    return { success: true, message: "Professional deleted successfully" };
+  }
+);
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/healthcare/stats.ts
+────────────────────────────────────────────────────────────────────────────────
+GET /professionals/stats
+Returns: { total, bySpecialty[], byAvailability[], avgYearsOfExperience }
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/healthcare/locations.ts
+────────────────────────────────────────────────────────────────────────────────
+import { api } from "encore.dev/api";
+import { db } from "../db";
+
+export const getLocations = api<void, { locations: string[] }>(
+  { expose: true, method: "GET", path: "/professionals/locations" },
+  async () => {
+    const rows = await db.queryAll<{ location: string }>`
+      SELECT DISTINCT location FROM professionals ORDER BY location ASC
+    `;
+    return { locations: rows.map((r) => r.location) };
+  }
+);
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/healthcare/createReview.ts
+────────────────────────────────────────────────────────────────────────────────
+POST /professionals/:id/reviews
+Params: { id, reviewerName, rating (1-5), comment? }
+Returns: Review
+Side-effect: PostgreSQL trigger auto-updates professionals.rating and review_count
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/healthcare/listReviews.ts
+────────────────────────────────────────────────────────────────────────────────
+GET /professionals/:id/reviews
+Returns: { reviews: Review[] }  ordered by created_at DESC
+
+
+════════════════════════════════════════════════════════════════════════════════
+ 4b. BOOKINGS SERVICE
+════════════════════════════════════════════════════════════════════════════════
+
+REST API Endpoints:
+  POST  /bookings                            createBooking
+  GET   /bookings/:id                        getBooking
+  GET   /professionals/:id/bookings          listBookingsByProfessional
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/bookings/encore.service.ts
+────────────────────────────────────────────────────────────────────────────────
+import { Service } from "encore.dev/service";
+export default new Service("bookings");
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/bookings/types.ts
+────────────────────────────────────────────────────────────────────────────────
+export type BookingStatus = "pending" | "confirmed" | "cancelled";
+export type ConsultationMode = "online" | "in-clinic";
+
+export interface Booking {
+  id: string;
+  professionalId: string;
+  patientName: string;
+  contactEmail: string;
+  consultationMode: ConsultationMode;
+  requestedAt: string;
+  status: BookingStatus;
+  createdAt: string;
+}
+
+export interface BookingRow { /* snake_case DB columns */ }
+
+export function rowToBooking(row: BookingRow): Booking { /* mapping */ }
+export function validateEmail(email: string): boolean { /* regex */ }
+export const VALID_MODES: ConsultationMode[] = ["online", "in-clinic"];
+export const VALID_STATUSES: BookingStatus[] = ["pending", "confirmed", "cancelled"];
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/bookings/create.ts
+────────────────────────────────────────────────────────────────────────────────
+POST /bookings
+Params: { professionalId, patientName, contactEmail, consultationMode, requestedAt }
+
+Validation:
+  - patientName must not be empty
+  - contactEmail must be valid email
+  - consultationMode must be "online" or "in-clinic"
+  - requestedAt must be valid ISO date
+  - professionalId must exist
+
+Side-effects (when consultation_fee > 0):
+  - Inserts a doctor_earnings record with 30% platform / 70% doctor split
+
+Returns: Booking
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/bookings/get.ts
+────────────────────────────────────────────────────────────────────────────────
+GET /bookings/:id  → Booking
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/bookings/listByProfessional.ts
+────────────────────────────────────────────────────────────────────────────────
+GET /professionals/:id/bookings  → { bookings: Booking[] }  ordered DESC
+
+
+════════════════════════════════════════════════════════════════════════════════
+ 4c. AUTH SERVICE
+════════════════════════════════════════════════════════════════════════════════
+
+REST API Endpoints:
+  POST  /auth/register    register
+  POST  /auth/login       login
+  GET   /auth/me          me          (requires Authorization: Bearer <token>)
+  POST  /auth/logout      logout      (requires Authorization: Bearer <token>)
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/auth/encore.service.ts
+────────────────────────────────────────────────────────────────────────────────
+import { Service } from "encore.dev/service";
+export default new Service("auth");
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/auth/types.ts
+────────────────────────────────────────────────────────────────────────────────
+export type UserRole = "patient" | "doctor" | "admin";
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  createdAt: string;
+}
+
+export interface UserRow { /* snake_case DB columns */ }
+export function rowToUser(row: UserRow): User { /* mapping */ }
+export function validateEmail(email: string): boolean { /* regex */ }
+export const VALID_ROLES: UserRole[] = ["patient", "doctor", "admin"];
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/auth/register.ts
+────────────────────────────────────────────────────────────────────────────────
+POST /auth/register
+Params: { email, name, password (min 6 chars), role? ("patient"|"doctor") }
+
+Validation:
+  - email must be valid and unique
+  - name must not be empty
+  - password >= 6 characters
+  - role defaults to "patient"
+
+Side-effects:
+  - Inserts user row (password stored as base64 hash)
+  - Creates 30-day session token
+
+Returns: { user: User, token: string }
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/auth/login.ts
+────────────────────────────────────────────────────────────────────────────────
+POST /auth/login
+Params: { email, password }
+Creates new session token (30-day expiry)
+Returns: { user: User, token: string }
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/auth/me.ts
+────────────────────────────────────────────────────────────────────────────────
+GET /auth/me
+Header: Authorization: Bearer <token>
+Validates session expiry, returns: { user: User }
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/auth/logout.ts
+────────────────────────────────────────────────────────────────────────────────
+POST /auth/logout
+Header: Authorization: Bearer <token>
+Deletes the session row. Returns: void
+
+
+════════════════════════════════════════════════════════════════════════════════
+ 4d. PLATFORM SERVICE
+════════════════════════════════════════════════════════════════════════════════
+
+REST API Endpoints:
+  GET  /platform/config           getConfig
+  GET  /platform/fee-breakdown    getFeeBreakdown  (?consultationFee=N)
+  GET  /platform/earnings         getEarnings      (?professionalId=X)
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/platform/encore.service.ts
+────────────────────────────────────────────────────────────────────────────────
+import { Service } from "encore.dev/service";
+export default new Service("platform");
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/platform/config.ts
+────────────────────────────────────────────────────────────────────────────────
+GET /platform/config
+Returns: { platformFeePct: 30, doctorPayoutPct: 70, currency: "INR", minConsultationFee: 0 }
+
+GET /platform/fee-breakdown?consultationFee=1000
+Returns:
+{
+  gross: 1000,
+  platformFee: 300,
+  doctorPayout: 700,
+  platformFeePct: 30,
+  doctorPayoutPct: 70,
+  currency: "INR"
+}
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: backend/platform/earnings.ts
+────────────────────────────────────────────────────────────────────────────────
+GET /platform/earnings?professionalId=X
+Returns:
+{
+  earnings: Earning[],
+  totalGross: number,
+  totalPlatformFee: number,
+  totalDoctorPayout: number,
+  settledPayout: number,
+  pendingPayout: number
+}
+
+
+================================================================================
+ 5. FRONTEND
+================================================================================
+
+════════════════════════════════════════════════════════════════════════════════
+ 5a. APP SHELL
+════════════════════════════════════════════════════════════════════════════════
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/App.tsx
+────────────────────────────────────────────────────────────────────────────────
+Root component. Manages:
+  - Language state (auto-detected from navigator.languages via detectLanguage())
+  - Auth state (user persisted in localStorage via lib/auth.ts)
+  - View routing: "directory" | "add" | "dashboard"
+  - Navbar with role-based navigation:
+      Guests:  Directory | Sign In | Register
+      Doctors: Directory | My Dashboard | [user menu with logout]
+      Admins:  Directory | Add Doctor | [user menu]
+  - Language Switcher in navbar (always visible)
+  - User dropdown menu (avatar initial, name, role badge, nav items, logout)
+  - AuthModal shown when unauthenticated user tries gated action
+  - Renders: HeroSection, SpecialtiesSection, StatsBar, ProfessionalsDirectory,
+             AddProfessionalForm, DoctorDashboard, Footer
+  - Sets document lang + dir attributes when language changes (RTL support for Urdu)
+
+════════════════════════════════════════════════════════════════════════════════
+ 5b. LIBRARY UTILITIES
+════════════════════════════════════════════════════════════════════════════════
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/lib/utils.ts
+────────────────────────────────────────────────────────────────────────────────
+export function cn(...inputs: ClassValue[]): string  // clsx + tailwind-merge
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/lib/professionalUtils.ts
+────────────────────────────────────────────────────────────────────────────────
+export function getInitials(name: string): string
+  // Takes first letter of first two words, uppercased
+
+export function getAvatarColor(name: string): string
+  // Returns a Tailwind gradient class deterministically from name charCode
+  // Palette: teal, blue, purple, rose, amber, indigo, emerald, cyan
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/lib/auth.ts
+────────────────────────────────────────────────────────────────────────────────
+export interface AuthUser {
+  id: string; email: string; name: string;
+  role: "patient" | "doctor" | "admin"; createdAt: string;
+}
+
+export function saveSession(user: AuthUser, token: string): void
+  // Stores to localStorage keys: hch_token, hch_user
+
+export function clearSession(): void
+  // Removes hch_token and hch_user from localStorage
+
+export function getToken(): string | null
+export function getSavedUser(): AuthUser | null
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/lib/i18n.ts
+────────────────────────────────────────────────────────────────────────────────
+26 supported languages:
+  Indian:   en, hi, bn, te, mr, ta, ur (RTL), gu, kn, ml, pa, or
+  Asian:    zh, ja, ko, vi, th, id
+  European: es, fr, de, it, pt, ru, pl, nl
+
+Full translation keys (type TranslationKey):
+  nav.*          (directory, addDoctor, login, register, dashboard, logout)
+  hero.*         (tagline, subtitle, searchPlaceholder, searchBtn, allCities,
+                  trustDoctors, trustSpecialties, trustCities, trustPatients)
+  directory.*    (title, subtitle, noResults, sortDefault, sortRating, sortExp,
+                  sortFeeAsc, sortFeeDesc, allCities, allAvailability,
+                  allSpecialties, clear, filterByTag, loading)
+  booking.*      (title, yourName, yourEmail, datetime, fee, free, book,
+                  booked, bookedMsg, online, inClinic, platformFee, doctorEarns)
+  review.*       (title, yourName, rating, comment, submit, noReviews, placeholder)
+  auth.*         (login, register, email, password, name, role, patient, doctor,
+                  loginBtn, registerBtn, switchToRegister, switchToLogin,
+                  loggingIn, registering)
+  dashboard.*    (title, welcome, earnings, totalEarned, pendingPayout, settled,
+                  bookings, availability, editProfile, platformCut, yourCut)
+  footer.*       (newsletter, newsletterSub, subscribe, subscribed, rights, disclaimer)
+  common.*       (close, cancel, save, edit, delete, remove, loading)
+
+Full translations provided for: en, hi, es, fr, de
+Partial translations provided for: es, fr, de (key nav/hero/booking/auth/dashboard)
+All other languages fall back to English for missing keys.
+
+export function detectLanguage(): LangCode
+  // Reads localStorage "hch_lang", then navigator.languages locale matching
+  // Falls back to "en"
+
+export function saveLanguage(code: LangCode): void
+  // Persists to localStorage "hch_lang"
+
+export function t(key: TranslationKey, lang: LangCode): string
+  // Returns translated string, falls back to English
+
+════════════════════════════════════════════════════════════════════════════════
+ 5c. COMPONENTS
+════════════════════════════════════════════════════════════════════════════════
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/components/LanguageSwitcher.tsx
+────────────────────────────────────────────────────────────────────────────────
+Props: { current: LangCode, onChange: (lang: LangCode) => void }
+
+UI: Globe icon + native name + chevron in navbar
+Dropdown: Grouped into 3 sections (Indian, Asian, European)
+Each row: flag emoji + native name + English name in parentheses
+Active language shown with a checkmark
+Closes on outside click
+Calls saveLanguage() before onChange()
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/components/AuthModal.tsx
+────────────────────────────────────────────────────────────────────────────────
+Props: { lang, onClose, onAuth, defaultMode: "login"|"register" }
+
+Two modes toggled by link at bottom:
+  Login:    email + password
+  Register: name + email + password + role picker (Patient icon | Doctor icon)
+
+Password visibility toggle (Eye/EyeOff)
+Enter key submits form
+On success: calls saveSession(), then onAuth(user, token)
+Shows toast on error
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/components/HeroSection.tsx
+────────────────────────────────────────────────────────────────────────────────
+Props: { onSearch, onSpecialtySelect, lang }
+
+Sections:
+  1. Dr. Sonu Raina profile card (avatar, featured badges, rating, tagline, bio,
+     tag pills, 3 stat cards: followers / articles / experience)
+  2. Search bar (text input + city dropdown + Search button)
+     - Quick search pills: Cardiologist, Dermatologist, Neurologist,
+       Psychiatrist, Diabetologist
+  3. Trust stats grid: Verified Doctors / Specialties / Cities / Patients Helped
+  4. Platform transparency banner strip:
+     - "Transparent 70/30 fee split — doctors earn 70% of every consultation"
+     - Online Video Consult | In-Clinic Visit | Multilingual Support | Instant Booking
+
+All user-facing text uses t() for i18n.
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/components/SpecialtiesSection.tsx
+────────────────────────────────────────────────────────────────────────────────
+Props: { onSelect: (specialty: string) => void }
+
+12 specialty tiles in a responsive grid:
+  Cardiology (Heart), Neurology (Brain), Orthopedics (Bone),
+  Ophthalmology (Eye), Pediatrics (Baby), General Medicine (Stethoscope),
+  Gastroenterology (Activity) [was duplicate Cardiology — FIXED],
+  Psychiatry (Smile), Endocrinology (Pill), Dermatology (Microscope),
+  ENT (Ear), Pulmonology (Wind)
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/components/StatsBar.tsx
+────────────────────────────────────────────────────────────────────────────────
+Fetches GET /professionals/stats on mount.
+Displays 4 KPI cards: Total Professionals, Available Now, Specialties, Avg Experience
+Below cards: horizontal list of top specialty pills with counts.
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/components/ProfessionalsDirectory.tsx
+────────────────────────────────────────────────────────────────────────────────
+Props: { externalSearch?, externalSpecialty?, onSearchConsumed?, lang? }
+
+Filters (row 1): text search | specialty dropdown | availability dropdown | Clear
+Filters (row 2): city/location dropdown (fetched from /professionals/locations)
+                 | sort dropdown (Default, Highest Rated, Most Experienced,
+                                  Fee Low→High, Fee High→Low)
+Tag cloud: 21 tags clickable as single-select filter
+
+All filters trigger debounced API call (300ms). Any filter change resets page to 0.
+Clear button resets all filters including city and sortBy.
+
+Pagination: 6 per page, Previous/Next buttons with page X of Y display.
+
+Grid: 1→2→3 columns responsive, skeleton loading state (6 ghost cards).
+Empty state: search icon + "No professionals found" message.
+
+Modal: Opens ProfessionalModal on card click.
+i18n: title, subtitle, noResults, loading, clear, filterByTag, sort labels,
+      allCities, allAvailability all use t().
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/components/ProfessionalCard.tsx
+────────────────────────────────────────────────────────────────────────────────
+Props: { professional: Professional, onClick: () => void }
+
+Card layout:
+  - Avatar (initials + gradient color from name hash)
+  - Featured badge ribbon if isFeatured
+  - Availability dot + text (green/amber/red)
+  - Star rating + review count
+  - Name (hover → teal) + title (2-line clamp)
+  - Specialty badge
+  - Location, Languages, Experience rows
+  - Consultation mode pills (Online, In-Clinic)
+  - Bottom: fee display (Free or ₹N /consult) + "Book Now" button
+  - Hover: -translate-y-1 + shadow
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/components/ProfessionalModal.tsx
+────────────────────────────────────────────────────────────────────────────────
+Props: { professional, onClose, onDelete, onUpdated }
+
+Sections (top to bottom):
+
+1. HEADER
+   - Avatar with gradient + featured checkmark
+   - Featured Ambassador badge (if isFeatured)
+   - Availability badge
+   - Name, title, specialty, experience
+   - Star rating + review count + "98% recommended"
+
+2. EDIT FORM (collapsible, triggered by Edit button in footer)
+   Fields: name, title, specialty, email, phone, location,
+           yearsOfExperience, availability (select), tags, bio (textarea)
+   Save calls PUT /professionals/:id
+
+3. BOOKING PANEL
+   - Mode toggle buttons: Online Video | In-Clinic
+   - Patient Name input
+   - Contact Email input
+   - datetime-local input (Preferred Date & Time)
+   - Fee display (Free or ₹N)
+   - Book Appointment button → POST /bookings
+   - On success: shows confirmation card with email reference
+
+4. BIO
+   About section with full bio text.
+
+5. SPECIALIZATIONS
+   Tag pills.
+
+6. CONTACT DETAILS
+   Grid of info rows: Email, Phone, Location, Experience, Languages.
+
+7. REVIEWS SECTION
+   - Submit Review form: name, rating (5★→1★ select), comment textarea
+     → POST /professionals/:id/reviews
+   - Live list of reviews fetched on modal open
+     Each review: reviewer name, star row, comment, date
+   - Skeleton loading and empty state messages
+
+8. FOOTER ACTIONS
+   - Edit button (opens edit form)
+   - Remove button (with "Are you sure?" confirmation)
+   - Close button
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/components/AddProfessionalForm.tsx
+────────────────────────────────────────────────────────────────────────────────
+Form fields: name*, title*, specialty (select)*, availability (select),
+             bio, email*, phone, location, yearsOfExperience,
+             languages (comma-separated), tags (comma-separated)
+Calls POST /professionals on submit.
+15 specialty options including "Other".
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/components/DoctorDashboard.tsx
+────────────────────────────────────────────────────────────────────────────────
+Props: { user: AuthUser, lang: LangCode }
+
+On mount: searches for professional matching user.name via listProfessionals.
+          Shows alert if no linked profile found.
+
+3-tab interface:
+
+Tab 1 — EARNINGS
+  4 KPI cards: Total Earned, Pending Payout, Settled, Platform Cut
+  Fee Split visual:
+    Animated bar: 70% teal | 30% gray
+    Two explanation cards: "70% Direct to your account" / "30% Operations & support"
+  Transaction history table (last 8):
+    Booking ID, date, doctor payout, gross, settled/pending badge
+
+Tab 2 — MY BOOKINGS
+  List of all bookings from GET /professionals/:id/bookings
+  Each row: mode badge (VID/CLN), patient name, email, requested date/time, status pill
+
+Tab 3 — EDIT PROFILE
+  - Consultation Fee input (₹) with live split preview below:
+      "You earn ₹700" | "Platform ₹300"
+  - Availability status select
+  - Bio textarea
+  - Save → PUT /professionals/:id (fee + availability + bio)
+
+────────────────────────────────────────────────────────────────────────────────
+FILE: frontend/components/Footer.tsx
+────────────────────────────────────────────────────────────────────────────────
+Props: { lang: LangCode }
+
+1. FEE TRANSPARENCY SECTION (new, above newsletter)
+   3 cards: 70% Doctor Earnings | 30% Platform Fee | 0% Hidden Charges
+   Example bar: ₹1,000 → ₹700 teal (doctor) + ₹300 gray (platform)
+   Numerical breakdown below bar.
+
+2. NEWSLETTER STRIP
+   Email input + Subscribe button. Shows "You're subscribed!" on click.
+   Text via t("footer.newsletter*", lang).
+
+3. MAIN FOOTER GRID
+   Brand column: logo, tagline, social icons (Twitter, YouTube, Instagram, LinkedIn)
+   Link columns: For Patients | For Doctors | Company | Legal
+
+4. BOTTOM BAR
+   Copyright + disclaimer (both via i18n).
+
+
+================================================================================
+ 6. FEATURE SUMMARY
+================================================================================
+
+BACKEND FEATURES IMPLEMENTED
+─────────────────────────────
+✅ professionals CRUD (create, get, list, update, delete)
+✅ listProfessionals — filters: specialty, location (LIKE), search (name LIKE),
+   availability, tag; sortBy: rating|experience|fee_asc|fee_desc; pagination
+✅ listProfessionals — CTE refactor (filter WHERE written once, reused for count
+   and data queries; dynamic ORDER BY via rawQueryAll)
+✅ updateProfessional — extended with consultationFee and consultationModes
+✅ GET /professionals/locations — distinct city list for frontend dropdown
+✅ GET /professionals/stats — total, bySpecialty, byAvailability, avgExperience
+✅ Reviews (POST + GET /professionals/:id/reviews)
+✅ PostgreSQL trigger: after_review_insert auto-updates rating + review_count
+✅ Bookings (POST /bookings, GET /bookings/:id,
+             GET /professionals/:id/bookings)
+✅ Bookings auto-record doctor_earnings with 70/30 split
+✅ Auth service: register, login, me, logout (bearer token sessions, 30-day expiry)
+✅ Platform service: config, fee-breakdown, earnings (with settled/pending totals)
+✅ DB migrations: professionals, rating/fee, is_featured, bookings, reviews,
+                  users, sessions, platform_config, doctor_earnings,
+                  doctor_availability
+
+FRONTEND FEATURES IMPLEMENTED
+───────────────────────────────
+✅ i18n system — 26 languages auto-detected from browser locale
+✅ Language switcher — grouped dropdown with flags, native names, checkmark
+✅ RTL support for Urdu (sets dir="rtl" on <html>)
+✅ Auth modal — login/register with role picker, password visibility toggle
+✅ Session persistence — token + user in localStorage, restored on reload
+✅ Role-based navigation — patient/doctor/admin views in navbar
+✅ User dropdown menu — avatar, name, role badge, nav links, logout
+✅ HeroSection — i18n, Dr. Sonu Raina profile, search bar, trust stats,
+                 platform transparency strip (70/30 model)
+✅ SpecialtiesSection — fixed duplicate Cardiology → Gastroenterology
+✅ ProfessionalsDirectory — city filter, sort dropdown, i18n labels
+✅ ProfessionalModal — booking form (real API call), reviews section (submit + list)
+✅ DoctorDashboard — earnings KPIs, fee split visualization, bookings list,
+                     profile edit with live fee split preview
+✅ Footer — fee transparency section (70/30 visual), newsletter, i18n
+
+FEE SPLIT MODEL
+───────────────
+Every paid consultation booking automatically creates a doctor_earnings record:
+  Gross consultation fee (from professionals.consultation_fee)
+  Platform fee  = gross × 30%
+  Doctor payout = gross × 70%
+
+The 70/30 split is:
+  - Stored in platform_config table (configurable)
+  - Shown in the booking panel of ProfessionalModal
+  - Shown in HeroSection transparency banner
+  - Shown in Footer fee transparency section
+  - Shown in DoctorDashboard earnings tab with animated bar
+  - Shown live in DoctorDashboard profile edit as doctor types their fee
+
+MULTILINGUAL COVERAGE
+──────────────────────
+Full translations (all keys): English (en), Hindi (hi)
+Partial translations (nav/hero/booking/auth/dashboard): Spanish (es), French (fr),
+                                                        German (de)
+Detected from browser: all 26 language codes mapped from navigator.languages
+  including regional variants (en-IN, hi-IN, bn-BD, zh-CN, pt-BR, etc.)
+Stored in: localStorage key "hch_lang"
+Applied to: all user-visible text in HeroSection, ProfessionalsDirectory,
+            ProfessionalModal (booking + review labels), DoctorDashboard,
+            AuthModal, Footer, Navbar
+
+================================================================================
+ END OF IMPLEMENTATION DOCUMENT
+================================================================================

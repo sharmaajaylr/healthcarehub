@@ -11,7 +11,7 @@ import {
 import {
   TrendingUp, IndianRupee, Clock, CalendarDays, Users, CheckCircle2,
   Loader2, Pencil, ChevronRight, BarChart3, Wallet, CircleDollarSign,
-  AlertCircle, Clock3, Plus, Trash2, Upload, ImageIcon,
+  AlertCircle, Clock3, Plus, Trash2, Upload, ImageIcon, FileText, Save,
 } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { AuthUser } from "@/lib/auth";
@@ -62,6 +62,10 @@ export default function DoctorDashboard({ user, lang }: Props) {
   const [loadingAvailability, setLoadingAvailability] = useState(false);
   const [savingAvailability, setSavingAvailability] = useState(false);
   const [newSlot, setNewSlot] = useState({ dayOfWeek: "1", startTime: "09:00", endTime: "17:00", slotDurationMins: "30" });
+
+  const [notesOpenId, setNotesOpenId] = useState<string | null>(null);
+  const [notesText, setNotesText] = useState<Record<string, string>>({});
+  const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
 
   useEffect(() => {
     backend.healthcare.getMyProfessionalProfile()
@@ -189,6 +193,21 @@ export default function DoctorDashboard({ user, lang }: Props) {
 
   const handleRemoveSlot = (idx: number) => {
     setAvailabilitySlots((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSaveNote = async (bookingId: string) => {
+    setSavingNoteId(bookingId);
+    try {
+      const authBe = getAuthBackend();
+      await authBe.bookings.createNote({ id: bookingId, notes: notesText[bookingId] ?? "" });
+      toast({ title: "Notes saved!" });
+      setNotesOpenId(null);
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to save notes.", variant: "destructive" });
+    } finally {
+      setSavingNoteId(null);
+    }
   };
 
   const TABS = [
@@ -362,28 +381,72 @@ export default function DoctorDashboard({ user, lang }: Props) {
               ) : (
                 <div className="divide-y divide-gray-800">
                   {bookings.map((b) => (
-                    <div key={b.id} className="flex items-center gap-4 px-5 py-4">
-                      <div className="w-9 h-9 rounded-xl bg-teal-500/10 flex items-center justify-center flex-shrink-0">
-                        {b.consultationMode === "online"
-                          ? <span className="text-teal-400 text-xs font-bold">VID</span>
-                          : <span className="text-purple-400 text-xs font-bold">CLN</span>
-                        }
+                    <div key={b.id}>
+                      <div className="flex items-center gap-4 px-5 py-4">
+                        <div className="w-9 h-9 rounded-xl bg-teal-500/10 flex items-center justify-center flex-shrink-0">
+                          {b.consultationMode === "online"
+                            ? <span className="text-teal-400 text-xs font-bold">VID</span>
+                            : <span className="text-purple-400 text-xs font-bold">CLN</span>
+                          }
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-white truncate">{b.patientName}</p>
+                          <p className="text-xs text-gray-500">{b.contactEmail}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-xs text-gray-400">{new Date(b.requestedAt).toLocaleString()}</p>
+                          <span className={`text-xs px-2 py-0.5 rounded-full ${
+                            b.status === "confirmed" ? "bg-green-500/15 text-green-400"
+                            : b.status === "cancelled" ? "bg-red-500/15 text-red-400"
+                            : "bg-amber-500/15 text-amber-400"
+                          }`}>
+                            {b.status}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => {
+                            setNotesOpenId(notesOpenId === b.id ? null : b.id);
+                            if (!notesText[b.id]) setNotesText((prev) => ({ ...prev, [b.id]: "" }));
+                          }}
+                          className="ml-2 p-1.5 rounded-lg text-gray-500 hover:text-teal-400 hover:bg-teal-500/10 transition-colors"
+                          title="Add Notes"
+                        >
+                          <FileText className="w-4 h-4" />
+                        </button>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-white truncate">{b.patientName}</p>
-                        <p className="text-xs text-gray-500">{b.contactEmail}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xs text-gray-400">{new Date(b.requestedAt).toLocaleString()}</p>
-                        <span className={`text-xs px-2 py-0.5 rounded-full ${
-                          b.status === "confirmed" ? "bg-green-500/15 text-green-400"
-                          : b.status === "cancelled" ? "bg-red-500/15 text-red-400"
-                          : "bg-amber-500/15 text-amber-400"
-                        }`}>
-                          {b.status}
-                        </span>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-gray-600" />
+                      {notesOpenId === b.id && (
+                        <div className="mx-5 mb-4 bg-gray-800/60 border border-teal-500/20 rounded-xl p-3 space-y-2">
+                          <p className="text-xs text-teal-400 font-medium flex items-center gap-1.5">
+                            <FileText className="w-3.5 h-3.5" /> Consultation Notes
+                          </p>
+                          <Textarea
+                            placeholder="Record observations, diagnosis, follow-up instructions..."
+                            value={notesText[b.id] ?? ""}
+                            onChange={(e) => setNotesText((prev) => ({ ...prev, [b.id]: e.target.value }))}
+                            rows={3}
+                            className="bg-gray-900 border-gray-700 text-white text-sm resize-none placeholder:text-gray-600"
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              onClick={() => handleSaveNote(b.id)}
+                              disabled={savingNoteId === b.id}
+                              className="bg-teal-500 hover:bg-teal-600 text-white h-7 text-xs flex items-center gap-1.5"
+                            >
+                              {savingNoteId === b.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                              Save Notes
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setNotesOpenId(null)}
+                              className="h-7 text-xs text-gray-400 hover:text-white"
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

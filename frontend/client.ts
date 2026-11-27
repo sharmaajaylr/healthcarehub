@@ -157,6 +157,10 @@ import { getBooking as api_bookings_get_getBooking } from "~backend/bookings/get
 import { listBookings as api_bookings_list_listBookings } from "~backend/bookings/list";
 import { listAllBookings as api_bookings_listAll_listAllBookings } from "~backend/bookings/listAll";
 import { listBookingsByProfessional as api_bookings_listByProfessional_listBookingsByProfessional } from "~backend/bookings/listByProfessional";
+import {
+    createNote as api_bookings_notes_createNote,
+    getNote as api_bookings_notes_getNote
+} from "~backend/bookings/notes";
 import { updateBookingStatus as api_bookings_updateStatus_updateBookingStatus } from "~backend/bookings/updateStatus";
 
 export namespace bookings {
@@ -167,7 +171,9 @@ export namespace bookings {
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
             this.createBooking = this.createBooking.bind(this)
+            this.createNote = this.createNote.bind(this)
             this.getBooking = this.getBooking.bind(this)
+            this.getNote = this.getNote.bind(this)
             this.listAllBookings = this.listAllBookings.bind(this)
             this.listBookings = this.listBookings.bind(this)
             this.listBookingsByProfessional = this.listBookingsByProfessional.bind(this)
@@ -180,10 +186,27 @@ export namespace bookings {
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_bookings_create_createBooking>
         }
 
+        public async createNote(params: RequestType<typeof api_bookings_notes_createNote>): Promise<ResponseType<typeof api_bookings_notes_createNote>> {
+            // Construct the body with only the fields which we want encoded within the body (excluding query string or header fields)
+            const body: Record<string, any> = {
+                notes: params.notes,
+            }
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/bookings/${encodeURIComponent(params.id)}/notes`, {method: "POST", body: JSON.stringify(body)})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_bookings_notes_createNote>
+        }
+
         public async getBooking(params: { id: string }): Promise<ResponseType<typeof api_bookings_get_getBooking>> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI(`/bookings/${encodeURIComponent(params.id)}`, {method: "GET", body: undefined})
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_bookings_get_getBooking>
+        }
+
+        public async getNote(params: { id: string }): Promise<ResponseType<typeof api_bookings_notes_getNote>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/bookings/${encodeURIComponent(params.id)}/notes`, {method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_bookings_notes_getNote>
         }
 
         public async listAllBookings(): Promise<ResponseType<typeof api_bookings_listAll_listAllBookings>> {
@@ -280,6 +303,7 @@ export namespace healthcare {
         public async createReview(params: RequestType<typeof api_healthcare_createReview_createReview>): Promise<ResponseType<typeof api_healthcare_createReview_createReview>> {
             // Construct the body with only the fields which we want encoded within the body (excluding query string or header fields)
             const body: Record<string, any> = {
+                bookingId:    params.bookingId,
                 comment:      params.comment,
                 rating:       params.rating,
                 reviewerName: params.reviewerName,
@@ -517,6 +541,10 @@ import {
     getConfig as api_platform_config_getConfig,
     getFeeBreakdown as api_platform_config_getFeeBreakdown
 } from "~backend/platform/config";
+import {
+    createCoupon as api_platform_coupons_createCoupon,
+    validateCoupon as api_platform_coupons_validateCoupon
+} from "~backend/platform/coupons";
 import { getEarnings as api_platform_earnings_getEarnings } from "~backend/platform/earnings";
 import { listAllEarnings as api_platform_listAllEarnings_listAllEarnings } from "~backend/platform/listAllEarnings";
 import { settleEarning as api_platform_settleEarning_settleEarning } from "~backend/platform/settleEarning";
@@ -529,6 +557,7 @@ export namespace platform {
 
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
+            this.createCoupon = this.createCoupon.bind(this)
             this.exportEarnings = this.exportEarnings.bind(this)
             this.getConfig = this.getConfig.bind(this)
             this.getEarnings = this.getEarnings.bind(this)
@@ -536,6 +565,13 @@ export namespace platform {
             this.listAllEarnings = this.listAllEarnings.bind(this)
             this.settleEarning = this.settleEarning.bind(this)
             this.updateConfig = this.updateConfig.bind(this)
+            this.validateCoupon = this.validateCoupon.bind(this)
+        }
+
+        public async createCoupon(params: RequestType<typeof api_platform_coupons_createCoupon>): Promise<ResponseType<typeof api_platform_coupons_createCoupon>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/platform/coupons`, {method: "POST", body: JSON.stringify(params)})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_platform_coupons_createCoupon>
         }
 
         public async exportEarnings(options: PickMethods<"GET"> = {}): Promise<globalThis.Response> {
@@ -587,6 +623,17 @@ export namespace platform {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI(`/platform/config`, {method: "PATCH", body: JSON.stringify(params)})
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_platform_updateConfig_updateConfig>
+        }
+
+        public async validateCoupon(params: RequestType<typeof api_platform_coupons_validateCoupon>): Promise<ResponseType<typeof api_platform_coupons_validateCoupon>> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                code: params.code,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/platform/coupons/validate`, {query, method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_platform_coupons_validateCoupon>
         }
     }
 }

@@ -23,6 +23,7 @@ import {
   MessageSquare, Send, History, Search, Heart, HeartOff,
 } from "lucide-react";
 import AvailabilityPicker from "./AvailabilityPicker";
+import AvailabilityCalendar from "./AvailabilityCalendar";
 import { getToken, getSavedUser } from "@/lib/auth";
 import { useState, useEffect, useCallback } from "react";
 import { getInitials, getAvatarColor } from "@/lib/professionalUtils";
@@ -92,9 +93,16 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
   const [reviewForm, setReviewForm] = useState({ reviewerName: "", rating: "5", comment: "" });
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
 
+  const [couponCode, setCouponCode] = useState("");
+  const [couponValidating, setCouponValidating] = useState(false);
+  const [couponDiscount, setCouponDiscount] = useState<number | null>(null);
+  const [couponMsg, setCouponMsg] = useState("");
+
   const [isFavourite, setIsFavourite] = useState(false);
   const [togglingFav, setTogglingFav] = useState(false);
   const currentUser = getSavedUser();
+
+  const [calendarSelectedDate, setCalendarSelectedDate] = useState<Date | null>(null);
 
   const [historyEmail, setHistoryEmail] = useState("");
   const [historyBookings, setHistoryBookings] = useState<Booking[]>([]);
@@ -259,6 +267,27 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
       toast({ title: "Error", description: msg, variant: "destructive" });
     } finally {
       setReviewSubmitting(false);
+    }
+  };
+
+  const handleValidateCoupon = async () => {
+    if (!couponCode.trim()) return;
+    setCouponValidating(true);
+    setCouponMsg("");
+    setCouponDiscount(null);
+    try {
+      const resp = await backend.platform.validateCoupon({ code: couponCode.trim() });
+      if (resp.valid) {
+        setCouponDiscount(resp.discountPct);
+        setCouponMsg(`${resp.discountPct}% discount applied!`);
+      } else {
+        setCouponMsg(resp.message ?? "Invalid coupon");
+      }
+    } catch (err) {
+      console.error(err);
+      setCouponMsg("Failed to validate coupon");
+    } finally {
+      setCouponValidating(false);
     }
   };
 
@@ -490,10 +519,21 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
                 </div>
                 <div>
                   <label className="text-xs text-gray-400 mb-1.5 block">Select Date & Time *</label>
+                  <AvailabilityCalendar
+                    professionalId={p.id}
+                    selectedDate={calendarSelectedDate}
+                    onDaySelect={(date) => {
+                      setCalendarSelectedDate(date);
+                      setBookingForm((f) => ({ ...f, requestedAt: "" }));
+                    }}
+                  />
                   <AvailabilityPicker
                     professionalId={p.id}
                     selected={bookingForm.requestedAt}
                     onSelect={(iso) => setBookingForm((f) => ({ ...f, requestedAt: iso }))}
+                    initialDate={calendarSelectedDate}
+                    contactEmail={p.email}
+                    contactPhone={p.phone}
                   />
                   {bookingForm.requestedAt && (
                     <p className="text-xs text-teal-400 mt-1.5">
@@ -501,11 +541,45 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
                     </p>
                   )}
                 </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Coupon Code</label>
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="Enter coupon code"
+                      value={couponCode}
+                      onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponDiscount(null); setCouponMsg(""); }}
+                      className="bg-gray-900 border-gray-700 text-white text-sm placeholder:text-gray-600 flex-1 uppercase"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handleValidateCoupon}
+                      disabled={couponValidating || !couponCode.trim()}
+                      className="bg-gray-700 hover:bg-gray-600 text-white text-xs flex items-center gap-1.5"
+                    >
+                      {couponValidating ? <Loader2 className="w-3 h-3 animate-spin" /> : "Apply"}
+                    </Button>
+                  </div>
+                  {couponMsg && (
+                    <p className={`text-xs mt-1 ${couponDiscount ? "text-green-400" : "text-red-400"}`}>{couponMsg}</p>
+                  )}
+                </div>
                 <div className="flex items-center justify-between pt-1">
                   <div>
                     <p className="text-gray-400 text-xs mb-0.5">Consultation Fee</p>
                     {p.consultationFee === 0 ? (
                       <p className="text-green-400 font-bold text-lg">Free</p>
+                    ) : couponDiscount ? (
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-0.5 line-through text-gray-500">
+                          <IndianRupee className="w-3 h-3" />
+                          <span className="text-sm">{p.consultationFee}</span>
+                        </div>
+                        <div className="flex items-center gap-0.5">
+                          <IndianRupee className="w-4 h-4 text-white" />
+                          <span className="text-white font-bold text-lg">{Math.round(p.consultationFee * (1 - couponDiscount / 100))}</span>
+                        </div>
+                      </div>
                     ) : (
                       <div className="flex items-center gap-0.5">
                         <IndianRupee className="w-4 h-4 text-white" />
@@ -702,7 +776,14 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
                 {reviews.map((r) => (
                   <div key={r.id} className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-3">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-sm font-medium text-white">{r.reviewerName}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-medium text-white">{r.reviewerName}</span>
+                        {r.isVerified && (
+                          <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-400 border border-teal-500/25">
+                            <CheckCircle2 className="w-3 h-3" /> Verified Patient
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-0.5">{renderStars(r.rating, "w-3 h-3")}</div>
                     </div>
                     {r.comment && <p className="text-gray-400 text-xs leading-relaxed">{r.comment}</p>}

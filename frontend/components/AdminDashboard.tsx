@@ -3,7 +3,6 @@ import backend from "~backend/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
-import { getToken } from "@/lib/auth";
 import { getAuthBackend } from "@/lib/authClient";
 import {
   Settings, IndianRupee, CalendarDays, Loader2, CheckCircle2, Star,
@@ -154,10 +153,7 @@ export default function AdminDashboard() {
   const handleExportCsv = async () => {
     setExportingCsv(true);
     try {
-      const token = getToken();
-      const resp = await fetch("https://healthcare-provider-directory-api-dbchbnc82vjh023f8eg0.api.lp.dev/platform/earnings/export", {
-        headers: { Authorization: `Bearer ${token ?? ""}` },
-      });
+      const resp = await authBe.platform.exportEarnings();
       if (!resp.ok) throw new Error("Export failed");
       const blob = await resp.blob();
       const url = URL.createObjectURL(blob);

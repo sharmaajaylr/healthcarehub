@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import backend from "~backend/client";
 import type { AvailabilitySlot } from "~backend/healthcare/availability";
-import { Loader2, ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
+import { Loader2, ChevronLeft, ChevronRight, CalendarDays, RefreshCw, Phone, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -11,6 +11,9 @@ interface Props {
   professionalId: string;
   onSelect: (isoDateTime: string) => void;
   selected: string;
+  initialDate?: Date | null;
+  contactEmail?: string;
+  contactPhone?: string;
 }
 
 function generateSlots(slots: AvailabilitySlot[], date: Date): string[] {
@@ -51,19 +54,35 @@ function getWeekDates(weekOffset: number): Date[] {
   });
 }
 
-export default function AvailabilityPicker({ professionalId, onSelect, selected }: Props) {
+export default function AvailabilityPicker({ professionalId, onSelect, selected, initialDate, contactEmail, contactPhone }: Props) {
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [loading, setLoading] = useState(true);
   const [weekOffset, setWeekOffset] = useState(0);
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [selectedDate, setSelectedDate] = useState<Date | null>(initialDate ?? null);
 
-  useEffect(() => {
+  const fetchSlots = () => {
     setLoading(true);
     backend.healthcare.getAvailability({ id: professionalId })
       .then((resp) => setSlots(resp.slots))
       .catch(console.error)
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    fetchSlots();
   }, [professionalId]);
+
+  useEffect(() => {
+    if (!initialDate) return;
+    setSelectedDate(initialDate);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const startOfWeek = new Date(today);
+    startOfWeek.setDate(today.getDate() - today.getDay());
+    const diffMs = initialDate.getTime() - startOfWeek.getTime();
+    const diffWeeks = Math.floor(diffMs / (7 * 24 * 60 * 60 * 1000));
+    setWeekOffset(Math.max(0, diffWeeks));
+  }, [initialDate]);
 
   const weekDates = getWeekDates(weekOffset);
   const today = new Date();
@@ -82,8 +101,39 @@ export default function AvailabilityPicker({ professionalId, onSelect, selected 
 
   if (slots.length === 0) {
     return (
-      <div className="text-center py-4 text-gray-500 text-sm">
-        No availability schedule set for this provider. Contact them directly.
+      <div className="bg-gray-800/40 border border-gray-700 rounded-xl p-4 text-center space-y-3">
+        <p className="text-gray-400 text-sm font-medium">No availability schedule set</p>
+        <p className="text-gray-500 text-xs leading-relaxed">
+          This provider hasn't published their schedule yet. Contact them directly to arrange an appointment.
+        </p>
+        {(contactEmail || contactPhone) && (
+          <div className="flex flex-col gap-1.5 items-center">
+            {contactEmail && (
+              <a
+                href={`mailto:${contactEmail}`}
+                className="inline-flex items-center gap-1.5 text-teal-400 hover:text-teal-300 text-xs transition-colors"
+              >
+                <Mail className="w-3.5 h-3.5" /> {contactEmail}
+              </a>
+            )}
+            {contactPhone && (
+              <a
+                href={`tel:${contactPhone}`}
+                className="inline-flex items-center gap-1.5 text-teal-400 hover:text-teal-300 text-xs transition-colors"
+              >
+                <Phone className="w-3.5 h-3.5" /> {contactPhone}
+              </a>
+            )}
+          </div>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={fetchSlots}
+          className="text-gray-400 hover:text-white gap-1.5 mx-auto text-xs"
+        >
+          <RefreshCw className="w-3.5 h-3.5" /> Refresh
+        </Button>
       </div>
     );
   }

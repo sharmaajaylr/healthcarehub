@@ -34,6 +34,8 @@ function getSubject(event: BookingEvent): string {
       return `Booking Confirmed – ${event.professionalName}`;
     case "cancelled":
       return `Booking Cancelled – ${event.professionalName}`;
+    case "reminder":
+      return `Reminder: Your appointment with ${event.professionalName} is tomorrow`;
   }
 }
 
@@ -49,5 +51,7 @@ function getBody(event: BookingEvent): string {
       return `Dear ${event.patientName},\n\nYour appointment with ${event.professionalName} has been confirmed!\n\nDate & Time: ${dateStr}\nMode: ${event.consultationMode}\n\nPlease be ready 5 minutes before your appointment.\n\nThank you,\nHealthCare Hub`;
     case "cancelled":
       return `Dear ${event.patientName},\n\nUnfortunately, your appointment with ${event.professionalName} scheduled for ${dateStr} has been cancelled.\n\nPlease book a new appointment at your convenience.\n\nThank you,\nHealthCare Hub`;
+    case "reminder":
+      return `Dear ${event.patientName},\n\nThis is a friendly reminder that you have an appointment with ${event.professionalName} scheduled for tomorrow.\n\nDate & Time: ${dateStr}\nMode: ${event.consultationMode}\n\nPlease be ready 5 minutes before your appointment.\n\nThank you,\nHealthCare Hub`;
   }
 }

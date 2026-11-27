@@ -5,6 +5,8 @@ export interface ReviewRow {
   rating: number;
   comment: string;
   created_at: Date;
+  is_verified: boolean;
+  booking_id: string | null;
 }
 
 export interface Review {
@@ -14,6 +16,8 @@ export interface Review {
   rating: number;
   comment: string;
   createdAt: string;
+  isVerified: boolean;
+  bookingId: string | null;
 }
 
 export function rowToReview(row: ReviewRow): Review {
@@ -24,5 +28,7 @@ export function rowToReview(row: ReviewRow): Review {
     rating: row.rating,
     comment: row.comment,
     createdAt: row.created_at.toISOString(),
+    isVerified: row.is_verified,
+    bookingId: row.booking_id,
   };
 }

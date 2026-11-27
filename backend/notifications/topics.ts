@@ -1,6 +1,6 @@
 import { Topic } from "encore.dev/pubsub";
 
-export type BookingEventType = "created" | "confirmed" | "cancelled";
+export type BookingEventType = "created" | "confirmed" | "cancelled" | "reminder";
 
 export interface BookingEvent {
   bookingId: string;

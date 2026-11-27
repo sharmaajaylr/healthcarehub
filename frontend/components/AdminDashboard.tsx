@@ -1,0 +1,360 @@
+import { useState, useEffect, useCallback } from "react";
+import backend from "~backend/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/components/ui/use-toast";
+import { getToken } from "@/lib/auth";
+import {
+  Settings, IndianRupee, CalendarDays, Loader2, CheckCircle2, Star,
+  BarChart3, RefreshCw, Shield,
+} from "lucide-react";
+
+type AdminTab = "bookings" | "earnings" | "config";
+
+interface Booking {
+  id: string;
+  professionalId: string;
+  patientName: string;
+  contactEmail: string;
+  consultationMode: string;
+  requestedAt: string;
+  status: string;
+  createdAt: string;
+}
+
+interface Earning {
+  id: string;
+  professionalId: string;
+  professionalName: string;
+  bookingId: string;
+  grossAmount: number;
+  platformFee: number;
+  doctorPayout: number;
+  settled: boolean;
+  createdAt: string;
+}
+
+interface Config {
+  platformFeePct: number;
+  doctorPayoutPct: number;
+  currency: string;
+  minConsultationFee: number;
+}
+
+function getAuthBackend() {
+  const token = localStorage.getItem("hch_token");
+  return backend.with({ requestInit: { headers: { Authorization: `Bearer ${token ?? ""}` } } });
+}
+
+export default function AdminDashboard() {
+  const [activeTab, setActiveTab] = useState<AdminTab>("bookings");
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [earnings, setEarnings] = useState<Earning[]>([]);
+  const [config, setConfig] = useState<Config | null>(null);
+  const [loadingBookings, setLoadingBookings] = useState(false);
+  const [loadingEarnings, setLoadingEarnings] = useState(false);
+  const [loadingConfig, setLoadingConfig] = useState(false);
+  const [settlingId, setSettlingId] = useState<string | null>(null);
+  const [featuringId, setFeaturingId] = useState<string | null>(null);
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [configForm, setConfigForm] = useState({ platformFeePct: "", doctorPayoutPct: "", currency: "", minConsultationFee: "" });
+  const { toast } = useToast();
+
+  const authBe = getAuthBackend();
+
+  const fetchBookings = useCallback(async () => {
+    setLoadingBookings(true);
+    try {
+      const resp = await authBe.bookings.listAllBookings();
+      setBookings(resp.bookings);
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to load bookings.", variant: "destructive" });
+    } finally {
+      setLoadingBookings(false);
+    }
+  }, []);
+
+  const fetchEarnings = useCallback(async () => {
+    setLoadingEarnings(true);
+    try {
+      const resp = await authBe.platform.listAllEarnings();
+      setEarnings(resp.earnings);
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to load earnings.", variant: "destructive" });
+    } finally {
+      setLoadingEarnings(false);
+    }
+  }, []);
+
+  const fetchConfig = useCallback(async () => {
+    setLoadingConfig(true);
+    try {
+      const cfg = await backend.platform.getConfig();
+      setConfig(cfg);
+      setConfigForm({
+        platformFeePct: String(cfg.platformFeePct),
+        doctorPayoutPct: String(cfg.doctorPayoutPct),
+        currency: cfg.currency,
+        minConsultationFee: String(cfg.minConsultationFee),
+      });
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingConfig(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "bookings") fetchBookings();
+    if (activeTab === "earnings") fetchEarnings();
+    if (activeTab === "config") fetchConfig();
+  }, [activeTab]);
+
+  const handleSettle = async (earningId: string) => {
+    setSettlingId(earningId);
+    try {
+      const updated = await authBe.platform.settleEarning({ id: earningId });
+      setEarnings((prev) => prev.map((e) => (e.id === earningId ? { ...e, settled: updated.settled } : e)));
+      toast({ title: "Settled!", description: "Earning marked as settled." });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to settle earning.", variant: "destructive" });
+    } finally {
+      setSettlingId(null);
+    }
+  };
+
+  const handleToggleFeatured = async (professionalId: string, currentFeatured: boolean) => {
+    setFeaturingId(professionalId);
+    try {
+      await authBe.healthcare.setFeatured({ id: professionalId, isFeatured: !currentFeatured });
+      toast({ title: "Updated!", description: `Featured status toggled.` });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to update featured status.", variant: "destructive" });
+    } finally {
+      setFeaturingId(null);
+    }
+  };
+
+  const handleSaveConfig = async () => {
+    setSavingConfig(true);
+    try {
+      const updated = await authBe.platform.updateConfig({
+        platformFeePct: parseFloat(configForm.platformFeePct),
+        doctorPayoutPct: parseFloat(configForm.doctorPayoutPct),
+        currency: configForm.currency,
+        minConsultationFee: parseFloat(configForm.minConsultationFee),
+      });
+      setConfig(updated);
+      toast({ title: "Config saved!" });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to save config.", variant: "destructive" });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const statusColor = (s: string) =>
+    s === "confirmed" ? "text-green-400 bg-green-500/10" :
+    s === "cancelled" ? "text-red-400 bg-red-500/10" :
+    "text-amber-400 bg-amber-500/10";
+
+  const TABS: { id: AdminTab; label: string; icon: React.ElementType }[] = [
+    { id: "bookings", label: "All Bookings", icon: CalendarDays },
+    { id: "earnings", label: "Earnings", icon: IndianRupee },
+    { id: "config", label: "Platform Config", icon: Settings },
+  ];
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div className="mb-8 flex items-center gap-3">
+        <div className="p-2.5 bg-amber-500/10 rounded-xl">
+          <Shield className="w-5 h-5 text-amber-400" />
+        </div>
+        <div>
+          <h1 className="text-3xl font-bold text-white">Admin Dashboard</h1>
+          <p className="text-gray-400 text-sm mt-0.5">Platform management console</p>
+        </div>
+      </div>
+
+      <div className="flex gap-1 mb-6 bg-gray-900 border border-gray-800 p-1 rounded-xl">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            onClick={() => setActiveTab(id)}
+            className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all ${
+              activeTab === id ? "bg-amber-500 text-white shadow" : "text-gray-400 hover:text-white"
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+            <span className="hidden sm:inline">{label}</span>
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "bookings" && (
+        <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-800">
+            <h3 className="font-semibold text-white flex items-center gap-2">
+              <CalendarDays className="w-4 h-4 text-amber-400" /> All Bookings
+            </h3>
+            <Button size="sm" variant="ghost" onClick={fetchBookings} className="text-gray-400 hover:text-white gap-1.5">
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh
+            </Button>
+          </div>
+          {loadingBookings ? (
+            <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 text-amber-400 animate-spin" /></div>
+          ) : bookings.length === 0 ? (
+            <div className="text-center py-16 text-gray-500">No bookings found.</div>
+          ) : (
+            <div className="divide-y divide-gray-800 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-gray-500 uppercase tracking-wider">
+                    <th className="px-5 py-3">Patient</th>
+                    <th className="px-5 py-3">Email</th>
+                    <th className="px-5 py-3">Mode</th>
+                    <th className="px-5 py-3">Date</th>
+                    <th className="px-5 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800">
+                  {bookings.map((b) => (
+                    <tr key={b.id} className="hover:bg-gray-800/30 transition-colors">
+                      <td className="px-5 py-3 text-white font-medium">{b.patientName}</td>
+                      <td className="px-5 py-3 text-gray-400">{b.contactEmail}</td>
+                      <td className="px-5 py-3 text-gray-400">{b.consultationMode}</td>
+                      <td className="px-5 py-3 text-gray-400">{new Date(b.requestedAt).toLocaleDateString()}</td>
+                      <td className="px-5 py-3">
+                        <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${statusColor(b.status)}`}>{b.status}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === "earnings" && (
+        <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-800">
+            <h3 className="font-semibold text-white flex items-center gap-2">
+              <IndianRupee className="w-4 h-4 text-amber-400" /> Earnings & Settlements
+            </h3>
+            <Button size="sm" variant="ghost" onClick={fetchEarnings} className="text-gray-400 hover:text-white gap-1.5">
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh
+            </Button>
+          </div>
+          {loadingEarnings ? (
+            <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 text-amber-400 animate-spin" /></div>
+          ) : earnings.length === 0 ? (
+            <div className="text-center py-16 text-gray-500">No earnings found.</div>
+          ) : (
+            <div className="divide-y divide-gray-800">
+              {earnings.map((e) => (
+                <div key={e.id} className="flex items-center gap-4 px-5 py-3.5">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-white truncate">{e.professionalName}</p>
+                    <p className="text-xs text-gray-500">Booking #{e.bookingId.slice(-6)} · {new Date(e.createdAt).toLocaleDateString()}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-semibold text-teal-400">₹{e.doctorPayout}</p>
+                    <p className="text-xs text-gray-500">Platform: ₹{e.platformFee}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-xs px-2.5 py-1 rounded-full ${e.settled ? "bg-green-500/10 text-green-400" : "bg-amber-500/10 text-amber-400"}`}>
+                      {e.settled ? "Settled" : "Pending"}
+                    </span>
+                    {!e.settled && (
+                      <Button
+                        size="sm"
+                        onClick={() => handleSettle(e.id)}
+                        disabled={settlingId === e.id}
+                        className="h-7 text-xs bg-green-600 hover:bg-green-700 text-white gap-1"
+                      >
+                        {settlingId === e.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+                        Settle
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === "config" && (
+        <div className="space-y-6">
+          <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6 space-y-5">
+            <h3 className="font-semibold text-white flex items-center gap-2">
+              <Settings className="w-4 h-4 text-amber-400" /> Platform Configuration
+            </h3>
+            {loadingConfig ? (
+              <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 text-amber-400 animate-spin" /></div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs text-gray-400 mb-1.5 block">Platform Fee %</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={configForm.platformFeePct}
+                    onChange={(e) => setConfigForm((f) => ({ ...f, platformFeePct: e.target.value }))}
+                    className="bg-gray-800 border-gray-700 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1.5 block">Doctor Payout %</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={configForm.doctorPayoutPct}
+                    onChange={(e) => setConfigForm((f) => ({ ...f, doctorPayoutPct: e.target.value }))}
+                    className="bg-gray-800 border-gray-700 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1.5 block">Currency</label>
+                  <Input
+                    value={configForm.currency}
+                    onChange={(e) => setConfigForm((f) => ({ ...f, currency: e.target.value }))}
+                    className="bg-gray-800 border-gray-700 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1.5 block">Min Consultation Fee</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={configForm.minConsultationFee}
+                    onChange={(e) => setConfigForm((f) => ({ ...f, minConsultationFee: e.target.value }))}
+                    className="bg-gray-800 border-gray-700 text-white"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Button
+                    onClick={handleSaveConfig}
+                    disabled={savingConfig}
+                    className="bg-amber-500 hover:bg-amber-600 text-white flex items-center gap-2"
+                  >
+                    {savingConfig && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {savingConfig ? "Saving..." : "Save Configuration"}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

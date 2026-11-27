@@ -1,6 +1,8 @@
 import { api, APIError } from "encore.dev/api";
+import bcrypt from "bcrypt";
 import { db } from "../db";
-import { User, UserRow, rowToUser, validateEmail } from "./types";
+import { validateEmail } from "../lib/validators";
+import { User, UserRow, rowToUser } from "./types";
 
 interface LoginParams {
   email: string;
@@ -19,8 +21,8 @@ export const login = api<LoginParams, { user: User; token: string }>(
     `;
     if (!userRow) throw APIError.unauthenticated("invalid email or password");
 
-    const expectedHash = Buffer.from(password).toString("base64");
-    if (userRow.password_hash !== expectedHash) throw APIError.unauthenticated("invalid email or password");
+    const valid = await bcrypt.compare(password, userRow.password_hash);
+    if (!valid) throw APIError.unauthenticated("invalid email or password");
 
     const token = `tok-${Date.now()}-${Math.random().toString(36).slice(2, 16)}`;
     const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);

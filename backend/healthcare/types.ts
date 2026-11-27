@@ -18,6 +18,7 @@ export interface Professional {
   consultationFee: number;
   consultationModes: string[];
   isFeatured: boolean;
+  userId?: string | null;
 }
 
 export interface ProfessionalRow {
@@ -40,6 +41,7 @@ export interface ProfessionalRow {
   consultation_fee: number;
   consultation_modes: string;
   is_featured: boolean;
+  user_id: string | null;
 }
 
 export function rowToProfessional(row: ProfessionalRow): Professional {
@@ -63,6 +65,7 @@ export function rowToProfessional(row: ProfessionalRow): Professional {
     consultationFee: row.consultation_fee,
     consultationModes: JSON.parse(row.consultation_modes),
     isFeatured: row.is_featured,
+    userId: row.user_id,
   };
 }
 
@@ -70,8 +73,4 @@ export type AvailabilityStatus = "available" | "busy" | "unavailable";
 
 export const VALID_AVAILABILITIES: AvailabilityStatus[] = ["available", "busy", "unavailable"];
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export function validateEmail(email: string): boolean {
-  return EMAIL_RE.test(email);
-}
+export { validateEmail } from "../lib/validators";

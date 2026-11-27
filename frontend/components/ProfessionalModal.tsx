@@ -20,8 +20,10 @@ import {
 import {
   MapPin, Phone, Mail, Clock, Globe, Star, CheckCircle2, Trash2,
   Video, Building2, IndianRupee, CalendarDays, ThumbsUp, Pencil, X, Loader2,
-  MessageSquare, Send, History, Search,
+  MessageSquare, Send, History, Search, Heart, HeartOff,
 } from "lucide-react";
+import AvailabilityPicker from "./AvailabilityPicker";
+import { getToken, getSavedUser } from "@/lib/auth";
 import { useState, useEffect, useCallback } from "react";
 import { getInitials, getAvatarColor } from "@/lib/professionalUtils";
 import backend from "~backend/client";
@@ -90,6 +92,10 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
   const [reviewForm, setReviewForm] = useState({ reviewerName: "", rating: "5", comment: "" });
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
 
+  const [isFavourite, setIsFavourite] = useState(false);
+  const [togglingFav, setTogglingFav] = useState(false);
+  const currentUser = getSavedUser();
+
   const [historyEmail, setHistoryEmail] = useState("");
   const [historyBookings, setHistoryBookings] = useState<Booking[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -101,6 +107,44 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
   const isFeatured = p.isFeatured;
   const initials = getInitials(p.name);
   const avatarColor = getAvatarColor(p.name);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const token = getToken();
+    if (!token) return;
+    backend.with({ requestInit: { headers: { Authorization: `Bearer ${token}` } } }).patients.getFavourites()
+      .then((resp) => {
+        setIsFavourite(resp.professionals.some((prof) => prof.id === p.id));
+      })
+      .catch(console.error);
+  }, [p.id, currentUser?.id]);
+
+  const handleToggleFavourite = async () => {
+    if (!currentUser) {
+      toast({ title: "Please log in", description: "Sign in to save favourite doctors.", variant: "destructive" });
+      return;
+    }
+    const token = getToken();
+    if (!token) return;
+    setTogglingFav(true);
+    try {
+      const authBe = backend.with({ requestInit: { headers: { Authorization: `Bearer ${token}` } } });
+      if (isFavourite) {
+        await authBe.patients.removeFavourite({ professionalId: p.id });
+        setIsFavourite(false);
+        toast({ title: "Removed from favourites." });
+      } else {
+        await authBe.patients.addFavourite({ professionalId: p.id });
+        setIsFavourite(true);
+        toast({ title: "Added to favourites!" });
+      }
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to update favourites.", variant: "destructive" });
+    } finally {
+      setTogglingFav(false);
+    }
+  };
 
   const fetchReviews = useCallback(async () => {
     setReviewsLoading(true);
@@ -445,13 +489,17 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs text-gray-400 mb-1 block">Preferred Date & Time *</label>
-                  <Input
-                    type="datetime-local"
-                    value={bookingForm.requestedAt}
-                    onChange={(e) => setBookingForm((f) => ({ ...f, requestedAt: e.target.value }))}
-                    className="bg-gray-900 border-gray-700 text-white text-sm"
+                  <label className="text-xs text-gray-400 mb-1.5 block">Select Date & Time *</label>
+                  <AvailabilityPicker
+                    professionalId={p.id}
+                    selected={bookingForm.requestedAt}
+                    onSelect={(iso) => setBookingForm((f) => ({ ...f, requestedAt: iso }))}
                   />
+                  {bookingForm.requestedAt && (
+                    <p className="text-xs text-teal-400 mt-1.5">
+                      Selected: {new Date(bookingForm.requestedAt).toLocaleString()}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center justify-between pt-1">
                   <div>
@@ -668,6 +716,16 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
           {/* Actions */}
           <div className="flex items-center justify-between pt-2 border-t border-gray-800">
             <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleToggleFavourite}
+                disabled={togglingFav}
+                className={`gap-2 ${isFavourite ? "text-red-400 hover:text-red-300 hover:bg-red-500/10" : "text-gray-400 hover:text-pink-300 hover:bg-pink-500/10"}`}
+              >
+                {togglingFav ? <Loader2 className="w-4 h-4 animate-spin" /> : isFavourite ? <HeartOff className="w-4 h-4" /> : <Heart className="w-4 h-4" />}
+                {isFavourite ? "Unfavourite" : "Favourite"}
+              </Button>
               {!editing && (
                 <Button
                   variant="ghost"

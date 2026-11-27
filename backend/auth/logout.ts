@@ -2,7 +2,7 @@ import { api, Header } from "encore.dev/api";
 import { db } from "../db";
 
 interface LogoutParams {
-  authorization: Header<"Authorization">;
+  authorization?: Header<"Authorization">;
 }
 
 export const logout = api<LogoutParams, void>(

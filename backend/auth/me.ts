@@ -1,29 +1,23 @@
-import { api, APIError, Header } from "encore.dev/api";
+import { api } from "encore.dev/api";
+import { getAuthData } from "~encore/auth";
 import { db } from "../db";
 import { User, UserRow, rowToUser } from "./types";
 
-interface MeParams {
-  authorization: Header<"Authorization">;
-}
-
-export const me = api<MeParams, { user: User }>(
-  { expose: true, method: "GET", path: "/auth/me" },
-  async ({ authorization }) => {
-    const token = authorization?.replace("Bearer ", "").trim();
-    if (!token) throw APIError.unauthenticated("missing token");
-
-    const sessionRow = await db.queryRow<{ user_id: string; expires_at: Date }>`
-      SELECT user_id, expires_at FROM sessions WHERE token = ${token}
-    `;
-    if (!sessionRow) throw APIError.unauthenticated("invalid or expired session");
-    if (sessionRow.expires_at < new Date()) {
-      await db.exec`DELETE FROM sessions WHERE token = ${token}`;
-      throw APIError.unauthenticated("session expired");
+export const me = api<void, { user: User }>(
+  { expose: true, auth: true, method: "GET", path: "/auth/me" },
+  async () => {
+    const authData = getAuthData()!;
+    const userRow = await db.queryRow<UserRow>`SELECT * FROM users WHERE id = ${authData.userID}`;
+    if (!userRow) {
+      const user: User = {
+        id: authData.userID,
+        email: authData.email,
+        name: authData.name,
+        role: authData.role as User["role"],
+        createdAt: new Date().toISOString(),
+      };
+      return { user };
     }
-
-    const userRow = await db.queryRow<UserRow>`SELECT * FROM users WHERE id = ${sessionRow.user_id}`;
-    if (!userRow) throw APIError.unauthenticated("user not found");
-
     return { user: rowToUser(userRow) };
   }
 );

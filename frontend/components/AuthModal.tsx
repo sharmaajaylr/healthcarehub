@@ -21,6 +21,7 @@ export default function AuthModal({ lang, onClose, onAuth, defaultMode = "login"
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState<"patient" | "doctor">("patient");
+  const [professionalId, setProfessionalId] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -34,7 +35,7 @@ export default function AuthModal({ lang, onClose, onAuth, defaultMode = "login"
         onAuth(resp.user as AuthUser, resp.token);
         toast({ title: "Welcome back!", description: resp.user.name });
       } else {
-        const resp = await backend.auth.register({ email, name, password, role });
+        const resp = await backend.auth.register({ email, name, password, role, professionalId: role === "doctor" && professionalId.trim() ? professionalId.trim() : undefined });
         saveSession(resp.user as AuthUser, resp.token);
         onAuth(resp.user as AuthUser, resp.token);
         toast({ title: "Account created!", description: `Welcome, ${resp.user.name}` });
@@ -111,6 +112,19 @@ export default function AuthModal({ lang, onClose, onAuth, defaultMode = "login"
               </button>
             </div>
           </div>
+
+          {mode === "register" && role === "doctor" && (
+            <div>
+              <label className="text-xs text-gray-400 mb-1.5 block">Link to existing profile (optional)</label>
+              <Input
+                placeholder="Professional profile ID (e.g. dr-arjun-mehta-002)"
+                value={professionalId}
+                onChange={(e) => setProfessionalId(e.target.value)}
+                className="bg-gray-800 border-gray-700 text-white placeholder:text-gray-600 text-sm"
+              />
+              <p className="text-xs text-gray-600 mt-1">If you're already in the directory, enter your profile ID to link accounts.</p>
+            </div>
+          )}
 
           {mode === "register" && (
             <div>

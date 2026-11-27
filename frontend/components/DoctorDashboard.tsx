@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import backend from "~backend/client";
 import type { Professional } from "~backend/healthcare/types";
+import type { AvailabilitySlot } from "~backend/healthcare/availability";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,7 +11,7 @@ import {
 import {
   TrendingUp, IndianRupee, Clock, CalendarDays, Users, CheckCircle2,
   Loader2, Pencil, ChevronRight, BarChart3, Wallet, CircleDollarSign,
-  AlertCircle,
+  AlertCircle, Clock3, Plus, Trash2,
 } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { AuthUser } from "@/lib/auth";
@@ -39,7 +40,7 @@ interface Booking {
 }
 
 export default function DoctorDashboard({ user, lang }: Props) {
-  const [activeTab, setActiveTab] = useState<"overview" | "bookings" | "profile">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "bookings" | "availability" | "profile">("overview");
   const [professional, setProfessional] = useState<Professional | null>(null);
   const [earnings, setEarnings] = useState<EarningsSummary | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -54,22 +55,22 @@ export default function DoctorDashboard({ user, lang }: Props) {
   const [editBio, setEditBio] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
+  const [availabilitySlots, setAvailabilitySlots] = useState<AvailabilitySlot[]>([]);
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
+  const [savingAvailability, setSavingAvailability] = useState(false);
+  const [newSlot, setNewSlot] = useState({ dayOfWeek: "1", startTime: "09:00", endTime: "17:00", slotDurationMins: "30" });
+
   useEffect(() => {
-    backend.healthcare.listProfessionals({ search: user.name, limit: 1 })
-      .then((resp) => {
-        if (resp.professionals.length > 0) {
-          const p = resp.professionals[0];
-          setProfessional(p);
-          setEditFee(String(p.consultationFee));
-          setEditAvail(p.availability);
-          setEditBio(p.bio);
-        } else {
-          setProfileError(true);
-        }
+    backend.healthcare.getMyProfessionalProfile()
+      .then((p) => {
+        setProfessional(p);
+        setEditFee(String(p.consultationFee));
+        setEditAvail(p.availability);
+        setEditBio(p.bio);
       })
       .catch(() => setProfileError(true))
       .finally(() => setLoadingProfile(false));
-  }, [user.name]);
+  }, []);
 
   useEffect(() => {
     if (!professional) return;
@@ -84,6 +85,12 @@ export default function DoctorDashboard({ user, lang }: Props) {
       .then((resp) => setBookings(resp.bookings))
       .catch(console.error)
       .finally(() => setLoadingBookings(false));
+
+    setLoadingAvailability(true);
+    backend.healthcare.getAvailability({ id: professional.id })
+      .then((resp) => setAvailabilitySlots(resp.slots))
+      .catch(console.error)
+      .finally(() => setLoadingAvailability(false));
   }, [professional]);
 
   const handleSaveProfile = async () => {
@@ -115,9 +122,51 @@ export default function DoctorDashboard({ user, lang }: Props) {
     );
   }
 
+  const handleSaveAvailability = async () => {
+    if (!professional) return;
+    setSavingAvailability(true);
+    try {
+      const token = (await import("@/lib/auth")).getToken();
+      const resp = await backend.with({ requestInit: { headers: { Authorization: `Bearer ${token ?? ""}` } } }).healthcare.putAvailability({
+        id: professional.id,
+        slots: availabilitySlots.map((s) => ({
+          dayOfWeek: s.dayOfWeek,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          slotDurationMins: s.slotDurationMins,
+        })),
+      });
+      setAvailabilitySlots(resp.slots);
+      toast({ title: "Availability saved!" });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to save availability.", variant: "destructive" });
+    } finally {
+      setSavingAvailability(false);
+    }
+  };
+
+  const handleAddSlot = () => {
+    const dow = parseInt(newSlot.dayOfWeek, 10);
+    const dur = parseInt(newSlot.slotDurationMins, 10);
+    if (newSlot.startTime >= newSlot.endTime) {
+      toast({ title: "Error", description: "Start time must be before end time.", variant: "destructive" });
+      return;
+    }
+    setAvailabilitySlots((prev) => [
+      ...prev,
+      { id: `new-${Date.now()}`, professionalId: professional?.id ?? "", dayOfWeek: dow, startTime: newSlot.startTime, endTime: newSlot.endTime, slotDurationMins: dur },
+    ]);
+  };
+
+  const handleRemoveSlot = (idx: number) => {
+    setAvailabilitySlots((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const TABS = [
     { id: "overview", label: t("dashboard.earnings", lang), icon: BarChart3 },
     { id: "bookings", label: t("dashboard.bookings", lang), icon: CalendarDays },
+    { id: "availability", label: "Availability", icon: Clock3 },
     { id: "profile", label: t("dashboard.editProfile", lang), icon: Pencil },
   ] as const;
 
@@ -310,6 +359,79 @@ export default function DoctorDashboard({ user, lang }: Props) {
                     </div>
                   ))}
                 </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === "availability" && (
+            <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6 space-y-5">
+              <h3 className="font-semibold text-white flex items-center gap-2">
+                <Clock3 className="w-4 h-4 text-teal-400" /> Weekly Availability Schedule
+              </h3>
+              <p className="text-xs text-gray-500">Set your recurring weekly availability. Patients will book from these slots.</p>
+
+              {loadingAvailability ? (
+                <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 text-teal-400 animate-spin" /></div>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    {availabilitySlots.length === 0 && (
+                      <p className="text-sm text-gray-500 text-center py-4">No availability slots yet.</p>
+                    )}
+                    {availabilitySlots.map((slot, idx) => (
+                      <div key={idx} className="flex items-center gap-3 bg-gray-800/60 border border-gray-700 rounded-xl px-4 py-2.5">
+                        <span className="text-sm text-teal-400 font-medium w-10">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][slot.dayOfWeek]}</span>
+                        <span className="text-sm text-white">{slot.startTime} – {slot.endTime}</span>
+                        <span className="text-xs text-gray-500 ml-auto">{slot.slotDurationMins} min slots</span>
+                        <button onClick={() => handleRemoveSlot(idx)} className="text-red-400 hover:text-red-300 transition-colors ml-2">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="bg-gray-800/40 border border-gray-700 rounded-xl p-4 space-y-3">
+                    <p className="text-xs text-gray-400 font-medium">Add a time block</p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div>
+                        <label className="text-xs text-gray-500 mb-1 block">Day</label>
+                        <select
+                          value={newSlot.dayOfWeek}
+                          onChange={(e) => setNewSlot((s) => ({ ...s, dayOfWeek: e.target.value }))}
+                          className="w-full bg-gray-900 border border-gray-700 text-white text-sm rounded-lg px-2 py-1.5"
+                        >
+                          {["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].map((d, i) => (
+                            <option key={d} value={i}>{d}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-gray-500 mb-1 block">Start</label>
+                        <Input type="time" value={newSlot.startTime} onChange={(e) => setNewSlot((s) => ({ ...s, startTime: e.target.value }))} className="bg-gray-900 border-gray-700 text-white text-sm" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-gray-500 mb-1 block">End</label>
+                        <Input type="time" value={newSlot.endTime} onChange={(e) => setNewSlot((s) => ({ ...s, endTime: e.target.value }))} className="bg-gray-900 border-gray-700 text-white text-sm" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-gray-500 mb-1 block">Slot (mins)</label>
+                        <Input type="number" min={15} step={15} value={newSlot.slotDurationMins} onChange={(e) => setNewSlot((s) => ({ ...s, slotDurationMins: e.target.value }))} className="bg-gray-900 border-gray-700 text-white text-sm" />
+                      </div>
+                    </div>
+                    <Button onClick={handleAddSlot} size="sm" className="bg-gray-700 hover:bg-gray-600 text-white gap-1.5">
+                      <Plus className="w-3.5 h-3.5" /> Add Block
+                    </Button>
+                  </div>
+
+                  <Button
+                    onClick={handleSaveAvailability}
+                    disabled={savingAvailability}
+                    className="bg-teal-500 hover:bg-teal-600 text-white flex items-center gap-2"
+                  >
+                    {savingAvailability && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {savingAvailability ? "Saving..." : "Save Availability"}
+                  </Button>
+                </>
               )}
             </div>
           )}

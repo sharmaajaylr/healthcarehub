@@ -36,10 +36,7 @@ export function rowToBooking(row: BookingRow): Booking {
   };
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-export function validateEmail(email: string): boolean {
-  return EMAIL_RE.test(email);
-}
+export { validateEmail } from "../lib/validators";
 
 export const VALID_MODES: ConsultationMode[] = ["online", "in-clinic"];
 export const VALID_STATUSES: BookingStatus[] = ["pending", "confirmed", "cancelled"];

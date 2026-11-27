@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import backend from "~backend/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,23 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Plus, ArrowLeft, Stethoscope } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 
-const SPECIALTIES = [
-  "Preventive Medicine",
-  "Cardiology",
-  "Neurology",
-  "Orthopedics",
-  "Dermatology",
-  "Psychiatry",
-  "Endocrinology",
-  "Gastroenterology",
-  "Oncology",
-  "Pediatrics",
-  "Obstetrics & Gynecology",
-  "General Medicine",
-  "Radiology",
-  "Anesthesiology",
-  "Other",
-];
+
 
 interface Props {
   onAdded: () => void;
@@ -65,10 +49,27 @@ const EMPTY_FORM: FormData = {
   tags: "",
 };
 
+const FALLBACK_SPECIALTIES = [
+  "Preventive Medicine", "Cardiology", "Neurology", "Orthopedics",
+  "Dermatology", "Psychiatry", "Endocrinology", "Gastroenterology",
+  "Oncology", "Pediatrics", "Obstetrics & Gynecology", "General Medicine",
+  "Radiology", "Anesthesiology", "Other",
+];
+
 export default function AddProfessionalForm({ onAdded, onCancel }: Props) {
   const [form, setForm] = useState<FormData>(EMPTY_FORM);
   const [loading, setLoading] = useState(false);
+  const [specialties, setSpecialties] = useState<string[]>(FALLBACK_SPECIALTIES);
   const { toast } = useToast();
+
+  useEffect(() => {
+    backend.healthcare.getSpecialties()
+      .then((resp) => {
+        const merged = Array.from(new Set([...resp.specialties, ...FALLBACK_SPECIALTIES])).sort();
+        setSpecialties(merged);
+      })
+      .catch(console.error);
+  }, []);
 
   const set = (field: keyof FormData) => (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -164,7 +165,7 @@ export default function AddProfessionalForm({ onAdded, onCancel }: Props) {
                     <SelectValue placeholder="Select specialty" />
                   </SelectTrigger>
                   <SelectContent className="bg-gray-800 border-gray-700">
-                    {SPECIALTIES.map((s) => (
+                    {specialties.map((s) => (
                       <SelectItem key={s} value={s} className="text-gray-200 focus:bg-teal-500/20 focus:text-teal-300">
                         {s}
                       </SelectItem>

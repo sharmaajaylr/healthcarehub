@@ -8,18 +8,20 @@ import Footer from "./components/Footer";
 import AuthModal from "./components/AuthModal";
 import DoctorDashboard from "./components/DoctorDashboard";
 import BookingLookup from "./components/BookingLookup";
+import AdminDashboard from "./components/AdminDashboard";
+import PatientProfile from "./components/PatientProfile";
 import LanguageSwitcher from "./components/LanguageSwitcher";
 import { Toaster } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import {
   Stethoscope, Plus, Users, LogIn, LogOut, LayoutDashboard,
-  UserCircle2, ChevronDown, CalendarDays,
+  UserCircle2, ChevronDown, CalendarDays, Shield, User,
 } from "lucide-react";
 import { detectLanguage, LangCode, t } from "@/lib/i18n";
 import { getSavedUser, clearSession, AuthUser, getToken } from "@/lib/auth";
 import backend from "~backend/client";
 
-type View = "directory" | "add" | "dashboard" | "bookings";
+type View = "directory" | "add" | "dashboard" | "bookings" | "admin" | "profile";
 
 export default function App() {
   const [lang, setLang] = useState<LangCode>(detectLanguage);
@@ -53,7 +55,7 @@ export default function App() {
   useEffect(() => {
     const token = getToken();
     if (token && !user) {
-      backend.auth.me({ authorization: `Bearer ${token}` })
+      backend.with({ requestInit: { headers: { Authorization: `Bearer ${token}` } } }).auth.me()
         .then((resp) => setUser(resp.user as AuthUser))
         .catch(() => clearSession());
     }
@@ -84,6 +86,7 @@ export default function App() {
     setUser(authUser);
     setShowAuth(false);
     if (authUser.role === "doctor") setView("dashboard");
+    else if (authUser.role === "admin") setView("admin");
   };
 
   const handleLogout = () => {
@@ -147,6 +150,18 @@ export default function App() {
                 </Button>
               )}
 
+              {user?.role === "admin" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setView("admin")}
+                  className={`gap-2 hidden sm:flex ${view === "admin" ? "text-amber-400 bg-amber-500/10" : "text-gray-400 hover:text-white"}`}
+                >
+                  <Shield className="w-4 h-4" />
+                  Admin
+                </Button>
+              )}
+
               {(user?.role === "admin" || !user) && (
                 <Button
                   size="sm"
@@ -196,6 +211,20 @@ export default function App() {
                           <LayoutDashboard className="w-4 h-4" /> {t("nav.dashboard", lang)}
                         </button>
                       )}
+                      {user.role === "admin" && (
+                        <button
+                          onClick={() => { setView("admin"); setUserMenuOpen(false); }}
+                          className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-amber-500/10 hover:text-amber-300 transition-colors"
+                        >
+                          <Shield className="w-4 h-4" /> Admin Panel
+                        </button>
+                      )}
+                      <button
+                        onClick={() => { setView("profile"); setUserMenuOpen(false); }}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-blue-500/10 hover:text-blue-300 transition-colors"
+                      >
+                        <User className="w-4 h-4" /> My Profile
+                      </button>
                       <button
                         onClick={() => { setView("bookings"); setUserMenuOpen(false); }}
                         className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-purple-500/10 hover:text-purple-300 transition-colors"
@@ -285,6 +314,20 @@ export default function App() {
 
         {view === "bookings" && (
           <BookingLookup onBack={() => setView("directory")} />
+        )}
+
+        {view === "admin" && user?.role === "admin" && (
+          <>
+            <AdminDashboard />
+            <Footer lang={lang} />
+          </>
+        )}
+
+        {view === "profile" && user && (
+          <>
+            <PatientProfile user={user} onBack={() => setView("directory")} lang={lang} />
+            <Footer lang={lang} />
+          </>
         )}
       </main>
 

@@ -1,17 +1,20 @@
 import { api, APIError } from "encore.dev/api";
+import bcrypt from "bcrypt";
 import { db } from "../db";
-import { User, UserRow, rowToUser, validateEmail, VALID_ROLES, UserRole } from "./types";
+import { validateEmail } from "../lib/validators";
+import { User, UserRow, rowToUser, VALID_ROLES, UserRole } from "./types";
 
 interface RegisterParams {
   email: string;
   name: string;
   password: string;
   role?: UserRole;
+  professionalId?: string;
 }
 
 export const register = api<RegisterParams, { user: User; token: string }>(
   { expose: true, method: "POST", path: "/auth/register" },
-  async ({ email, name, password, role }) => {
+  async ({ email, name, password, role, professionalId }) => {
     if (!email.trim()) throw APIError.invalidArgument("email is required");
     if (!validateEmail(email)) throw APIError.invalidArgument("email must be valid");
     if (!name.trim()) throw APIError.invalidArgument("name is required");
@@ -22,13 +25,19 @@ export const register = api<RegisterParams, { user: User; token: string }>(
     if (existing) throw APIError.alreadyExists("an account with this email already exists");
 
     const userId = `usr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const passwordHash = Buffer.from(password).toString("base64");
+    const passwordHash = await bcrypt.hash(password, 12);
 
     const userRow = await db.queryRow<UserRow>`
       INSERT INTO users (id, email, name, role, password_hash)
       VALUES (${userId}, ${email.trim().toLowerCase()}, ${name.trim()}, ${userRole}, ${passwordHash})
       RETURNING *
     `;
+
+    if (professionalId && userRole === "doctor") {
+      await db.exec`
+        UPDATE professionals SET user_id = ${userId} WHERE id = ${professionalId} AND user_id IS NULL
+      `;
+    }
 
     const token = `tok-${Date.now()}-${Math.random().toString(36).slice(2, 16)}`;
     const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);

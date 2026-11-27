@@ -19,18 +19,6 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import { t, LangCode } from "@/lib/i18n";
 
-const SPECIALTIES = [
-  "All Specialties",
-  "Preventive Medicine",
-  "Cardiology",
-  "Neurology",
-  "Orthopedics",
-  "Dermatology",
-  "Psychiatry",
-  "Endocrinology",
-  "Gastroenterology",
-];
-
 const QUICK_PILLS = ["All", "Cardiology", "Dermatology", "Psychiatry", "Neurology", "Endocrinology", "Orthopedics"];
 
 const ALL_TAGS = [
@@ -71,6 +59,7 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
   const [sortBy, setSortBy] = useState("default");
   const [selectedCity, setSelectedCity] = useState("all");
   const [cities, setCities] = useState<string[]>([]);
+  const [specialties, setSpecialties] = useState<string[]>(["All Specialties"]);
   const [page, setPage] = useState(0);
   const [selectedProfessional, setSelectedProfessional] = useState<Professional | null>(null);
 
@@ -91,6 +80,10 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
 
     backend.healthcare.getLanguages().then((resp) => {
       setAvailableLanguages(resp.languages);
+    }).catch(console.error);
+
+    backend.healthcare.getSpecialties().then((resp) => {
+      setSpecialties(["All Specialties", ...resp.specialties]);
     }).catch(console.error);
   }, []);
 
@@ -234,7 +227,7 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="bg-gray-900 border-gray-700">
-              {SPECIALTIES.map((s) => (
+              {specialties.map((s) => (
                 <SelectItem key={s} value={s} className="text-gray-200 focus:bg-teal-500/20 focus:text-teal-300">
                   {s}
                 </SelectItem>

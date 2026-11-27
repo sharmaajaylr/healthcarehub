@@ -1,6 +1,7 @@
 import { api, APIError } from "encore.dev/api";
 import { db } from "../db";
 import { Booking, BookingRow, rowToBooking, validateEmail, VALID_MODES, ConsultationMode } from "./types";
+import { bookingEventsTopic } from "../notifications/topics";
 
 interface CreateBookingParams {
   professionalId: string;
@@ -54,6 +55,21 @@ export const createBooking = api<CreateBookingParams, Booking>(
       `;
     }
 
-    return rowToBooking(row!);
+    const booking = rowToBooking(row!);
+
+    const profRow = await db.queryRow<{ name: string }>`SELECT name FROM professionals WHERE id = ${params.professionalId}`;
+    await bookingEventsTopic.publish({
+      bookingId: booking.id,
+      professionalId: booking.professionalId,
+      professionalName: profRow?.name ?? "",
+      patientName: booking.patientName,
+      contactEmail: booking.contactEmail,
+      consultationMode: booking.consultationMode,
+      requestedAt: booking.requestedAt,
+      status: booking.status,
+      eventType: "created",
+    });
+
+    return booking;
   }
 );

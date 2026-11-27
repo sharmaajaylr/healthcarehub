@@ -1,6 +1,7 @@
 import { api, APIError } from "encore.dev/api";
 import { db } from "../db";
 import { Booking, BookingRow, BookingStatus, rowToBooking, VALID_STATUSES } from "./types";
+import { bookingEventsTopic, BookingEventType } from "../notifications/topics";
 
 interface UpdateStatusParams {
   id: string;
@@ -19,6 +20,21 @@ export const updateBookingStatus = api<UpdateStatusParams, Booking>(
     `;
     if (!row) throw APIError.notFound(`Booking "${id}" not found`);
 
-    return rowToBooking(row);
+    const booking = rowToBooking(row);
+    const profRow = await db.queryRow<{ name: string }>`SELECT name FROM professionals WHERE id = ${booking.professionalId}`;
+    const eventType: BookingEventType = status === "confirmed" ? "confirmed" : "cancelled";
+    await bookingEventsTopic.publish({
+      bookingId: booking.id,
+      professionalId: booking.professionalId,
+      professionalName: profRow?.name ?? "",
+      patientName: booking.patientName,
+      contactEmail: booking.contactEmail,
+      consultationMode: booking.consultationMode,
+      requestedAt: booking.requestedAt,
+      status: booking.status,
+      eventType,
+    });
+
+    return booking;
   }
 );

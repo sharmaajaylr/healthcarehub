@@ -27,9 +27,6 @@ export function rowToUser(row: UserRow): User {
   };
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-export function validateEmail(email: string): boolean {
-  return EMAIL_RE.test(email);
-}
+export { validateEmail } from "../lib/validators";
 
 export const VALID_ROLES: UserRole[] = ["patient", "doctor", "admin"];

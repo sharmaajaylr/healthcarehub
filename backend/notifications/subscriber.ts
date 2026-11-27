@@ -1,7 +1,9 @@
 import { Subscription } from "encore.dev/pubsub";
 import { secret } from "encore.dev/config";
 import { bookingEventsTopic, BookingEvent } from "./topics";
+import { createNotification } from "./inapp";
 import log from "encore.dev/log";
+import { db } from "../db";
 import { Resend } from "resend";
 
 const resendApiKey = secret("ResendApiKey");
@@ -23,8 +25,76 @@ new Subscription(bookingEventsTopic, "send-booking-notification", {
     } catch (err) {
       log.error("failed to send booking email", { error: String(err), to: event.contactEmail, bookingId: event.bookingId });
     }
+
+    try {
+      await createInAppNotifications(event);
+    } catch (err) {
+      log.error("failed to create in-app notification", { error: String(err), bookingId: event.bookingId });
+    }
   },
 });
+
+async function createInAppNotifications(event: BookingEvent): Promise<void> {
+  const patientRow = await db.queryRow<{ id: string }>`
+    SELECT id FROM users WHERE email = ${event.contactEmail}
+  `;
+
+  const profUserRow = await db.queryRow<{ user_id: string | null }>`
+    SELECT user_id FROM professionals WHERE id = ${event.professionalId}
+  `;
+
+  const dateStr = new Date(event.requestedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+
+  if (event.eventType === "created") {
+    if (patientRow) {
+      await createNotification({
+        userId: patientRow.id,
+        title: "Booking Request Received",
+        message: `Your appointment with ${event.professionalName} on ${dateStr} is pending confirmation.`,
+        linkType: "booking",
+        linkId: event.bookingId,
+      });
+    }
+    if (profUserRow?.user_id) {
+      await createNotification({
+        userId: profUserRow.user_id,
+        title: "New Booking Request",
+        message: `${event.patientName} has requested an appointment on ${dateStr}.`,
+        linkType: "booking",
+        linkId: event.bookingId,
+      });
+    }
+  } else if (event.eventType === "confirmed") {
+    if (patientRow) {
+      await createNotification({
+        userId: patientRow.id,
+        title: "Booking Confirmed",
+        message: `Your appointment with ${event.professionalName} on ${dateStr} has been confirmed.`,
+        linkType: "booking",
+        linkId: event.bookingId,
+      });
+    }
+  } else if (event.eventType === "cancelled") {
+    if (patientRow) {
+      await createNotification({
+        userId: patientRow.id,
+        title: "Booking Cancelled",
+        message: `Your appointment with ${event.professionalName} on ${dateStr} has been cancelled.`,
+        linkType: "booking",
+        linkId: event.bookingId,
+      });
+    }
+    if (profUserRow?.user_id) {
+      await createNotification({
+        userId: profUserRow.user_id,
+        title: "Booking Cancelled",
+        message: `The appointment with ${event.patientName} on ${dateStr} has been cancelled.`,
+        linkType: "booking",
+        linkId: event.bookingId,
+      });
+    }
+  }
+}
 
 function getSubject(event: BookingEvent): string {
   switch (event.eventType) {

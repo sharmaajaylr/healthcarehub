@@ -1,31 +1,10 @@
 import { api, APIError } from "encore.dev/api";
 import { getAuthData } from "~encore/auth";
 import { db } from "../db";
+import { EarningRow, Earning, rowToEarning } from "./types";
 
 interface SettleEarningParams {
   id: string;
-}
-
-interface Earning {
-  id: string;
-  professionalId: string;
-  bookingId: string;
-  grossAmount: number;
-  platformFee: number;
-  doctorPayout: number;
-  settled: boolean;
-  createdAt: string;
-}
-
-interface EarningRow {
-  id: string;
-  professional_id: string;
-  booking_id: string;
-  gross_amount: number;
-  platform_fee: number;
-  doctor_payout: number;
-  settled: boolean;
-  created_at: Date;
 }
 
 export const settleEarning = api<SettleEarningParams, Earning>(
@@ -39,15 +18,6 @@ export const settleEarning = api<SettleEarningParams, Earning>(
     `;
     if (!row) throw APIError.notFound(`Earning "${id}" not found`);
 
-    return {
-      id: row.id,
-      professionalId: row.professional_id,
-      bookingId: row.booking_id,
-      grossAmount: row.gross_amount,
-      platformFee: row.platform_fee,
-      doctorPayout: row.doctor_payout,
-      settled: row.settled,
-      createdAt: row.created_at.toISOString(),
-    };
+    return rowToEarning(row);
   }
 );

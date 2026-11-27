@@ -28,6 +28,7 @@ import { getToken, getSavedUser } from "@/lib/auth";
 import { useState, useEffect, useCallback } from "react";
 import { getInitials, getAvatarColor } from "@/lib/professionalUtils";
 import backend from "~backend/client";
+import { getAuthBackend } from "@/lib/authClient";
 import { useToast } from "@/components/ui/use-toast";
 import type { Review } from "~backend/healthcare/reviewTypes";
 
@@ -73,6 +74,7 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
   const [bookingForm, setBookingForm] = useState<BookingForm>({ patientName: "", contactEmail: "", requestedAt: "" });
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [booked, setBooked] = useState(false);
+  const [bookingResult, setBookingResult] = useState<{ grossAmount: number; discountedAmount: number; discountPct: number } | null>(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editForm, setEditForm] = useState<EditForm>({
@@ -227,19 +229,22 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
     }
     setBookingSubmitting(true);
     try {
-      await backend.bookings.createBooking({
+      const result = await backend.bookings.createBooking({
         professionalId: p.id,
         patientName: bookingForm.patientName.trim(),
         contactEmail: bookingForm.contactEmail.trim(),
         consultationMode: selectedMode,
         requestedAt: new Date(bookingForm.requestedAt).toISOString(),
+        couponCode: couponDiscount && couponCode ? couponCode.trim() : undefined,
       });
+      setBookingResult({ grossAmount: result.grossAmount, discountedAmount: result.discountedAmount, discountPct: result.discountPct });
       setBooked(true);
       toast({ title: "Appointment Requested!", description: "Your booking request has been submitted." });
     } catch (err: unknown) {
       console.error(err);
       const msg = err instanceof Error ? err.message : "Failed to submit booking.";
-      toast({ title: "Error", description: msg, variant: "destructive" });
+      const isSlotTaken = msg.toLowerCase().includes("slot is already taken") || msg.toLowerCase().includes("failedprecondition");
+      toast({ title: isSlotTaken ? "Slot Unavailable" : "Error", description: isSlotTaken ? "This slot is already taken. Please choose a different time." : msg, variant: "destructive" });
     } finally {
       setBookingSubmitting(false);
     }
@@ -314,7 +319,7 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
   const handleUpdateStatus = async (bookingId: string, status: "confirmed" | "cancelled") => {
     setUpdatingStatus(bookingId);
     try {
-      const updated = await backend.bookings.updateBookingStatus({ id: bookingId, status });
+      const updated = await getAuthBackend().bookings.updateBookingStatus({ id: bookingId, status });
       setHistoryBookings((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
       toast({ title: "Status Updated", description: `Booking marked as ${status}.` });
     } catch (err: unknown) {
@@ -602,6 +607,28 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
                 <CheckCircle2 className="w-10 h-10 text-green-400 fill-green-400/20" />
                 <p className="text-green-400 font-semibold">Appointment Requested!</p>
                 <p className="text-gray-400 text-xs text-center">We'll confirm your booking at {bookingForm.contactEmail}.</p>
+                {bookingResult && bookingResult.grossAmount > 0 && (
+                  <div className="mt-2 bg-gray-800/60 border border-gray-700 rounded-xl px-4 py-3 text-center">
+                    {bookingResult.discountPct > 0 ? (
+                      <>
+                        <p className="text-xs text-gray-400">Amount charged</p>
+                        <div className="flex items-center justify-center gap-2 mt-1">
+                          <span className="text-sm line-through text-gray-500 flex items-center gap-0.5">
+                            <IndianRupee className="w-3 h-3" />{bookingResult.grossAmount}
+                          </span>
+                          <span className="text-green-400 font-bold text-lg flex items-center gap-0.5">
+                            <IndianRupee className="w-4 h-4" />{bookingResult.discountedAmount}
+                          </span>
+                          <span className="text-xs text-green-400 bg-green-500/10 border border-green-500/20 px-1.5 py-0.5 rounded-full">{bookingResult.discountPct}% off</span>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-white font-bold flex items-center justify-center gap-0.5">
+                        <IndianRupee className="w-4 h-4" />{bookingResult.grossAmount}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

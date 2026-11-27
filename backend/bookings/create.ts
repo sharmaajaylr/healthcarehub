@@ -9,9 +9,16 @@ interface CreateBookingParams {
   contactEmail: string;
   consultationMode: ConsultationMode;
   requestedAt: string;
+  couponCode?: string;
 }
 
-export const createBooking = api<CreateBookingParams, Booking>(
+interface CreateBookingResponse extends Booking {
+  grossAmount: number;
+  discountedAmount: number;
+  discountPct: number;
+}
+
+export const createBooking = api<CreateBookingParams, CreateBookingResponse>(
   { expose: true, method: "POST", path: "/bookings" },
   async (params) => {
     if (!params.patientName.trim()) throw APIError.invalidArgument("patientName must not be empty");
@@ -29,6 +36,47 @@ export const createBooking = api<CreateBookingParams, Booking>(
     `;
     if (!professional) throw APIError.notFound(`Professional "${params.professionalId}" not found`);
 
+    const slotWindowMs = 30 * 60 * 1000;
+    const slotStart = new Date(requestedAt.getTime() - slotWindowMs);
+    const slotEnd = new Date(requestedAt.getTime() + slotWindowMs);
+
+    const conflict = await db.queryRow<{ id: string }>`
+      SELECT id FROM bookings
+      WHERE professional_id = ${params.professionalId}
+        AND status IN ('pending', 'confirmed')
+        AND requested_at > ${slotStart}
+        AND requested_at < ${slotEnd}
+      LIMIT 1
+    `;
+    if (conflict) {
+      throw APIError.failedPrecondition("This slot is already taken. Please choose a different time.");
+    }
+
+    let discountPct = 0;
+    if (params.couponCode?.trim()) {
+      const couponCode = params.couponCode.trim().toUpperCase();
+      const couponRow = await db.queryRow<{
+        code: string;
+        discount_pct: number;
+        max_uses: number;
+        used_count: number;
+        expires_at: Date | null;
+        is_active: boolean;
+      }>`
+        SELECT code, discount_pct, max_uses, used_count, expires_at, is_active
+        FROM coupons WHERE code = ${couponCode}
+      `;
+
+      if (!couponRow) throw APIError.invalidArgument("Coupon not found");
+      if (!couponRow.is_active) throw APIError.invalidArgument("Coupon is inactive");
+      if (couponRow.expires_at && couponRow.expires_at < new Date())
+        throw APIError.invalidArgument("Coupon has expired");
+      if (couponRow.max_uses > 0 && couponRow.used_count >= couponRow.max_uses)
+        throw APIError.invalidArgument("Coupon usage limit reached");
+
+      discountPct = couponRow.discount_pct;
+    }
+
     const id = crypto.randomUUID();
 
     const row = await db.queryRow<BookingRow>`
@@ -38,6 +86,8 @@ export const createBooking = api<CreateBookingParams, Booking>(
     `;
 
     const gross = professional.consultation_fee;
+    const discountedAmount = discountPct > 0 ? Math.round(gross * (1 - discountPct / 100)) : gross;
+
     if (gross > 0) {
       const platformPct = 0.30;
       const doctorPct = 0.70;
@@ -48,10 +98,16 @@ export const createBooking = api<CreateBookingParams, Booking>(
           ${earningId},
           ${params.professionalId},
           ${id},
-          ${gross},
-          ${Math.round(gross * platformPct)},
-          ${Math.round(gross * doctorPct)}
+          ${discountedAmount},
+          ${Math.round(discountedAmount * platformPct)},
+          ${Math.round(discountedAmount * doctorPct)}
         )
+      `;
+    }
+
+    if (params.couponCode?.trim() && discountPct > 0) {
+      await db.exec`
+        UPDATE coupons SET used_count = used_count + 1 WHERE code = ${params.couponCode.trim().toUpperCase()}
       `;
     }
 
@@ -70,6 +126,11 @@ export const createBooking = api<CreateBookingParams, Booking>(
       eventType: "created",
     });
 
-    return booking;
+    return {
+      ...booking,
+      grossAmount: gross,
+      discountedAmount,
+      discountPct,
+    };
   }
 );

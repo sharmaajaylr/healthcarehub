@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import backend from "~backend/client";
 import type { Professional } from "~backend/healthcare/types";
+import type { HealthRecord } from "~backend/patients/records";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
@@ -9,7 +10,8 @@ import { AuthUser } from "@/lib/auth";
 import { LangCode } from "@/lib/i18n";
 import {
   ArrowLeft, Loader2, CalendarDays, Heart, HeartOff, X,
-  Clock, CheckCircle2, XCircle, Calendar,
+  Clock, CheckCircle2, XCircle, Calendar, FileText, Upload,
+  Download, RefreshCw, AlertCircle,
 } from "lucide-react";
 
 interface Props {
@@ -29,7 +31,7 @@ interface Booking {
   createdAt: string;
 }
 
-type ProfileTab = "bookings" | "favourites";
+type ProfileTab = "bookings" | "favourites" | "records";
 
 function statusIcon(status: string) {
   if (status === "confirmed") return <CheckCircle2 className="w-4 h-4 text-green-400" />;
@@ -37,25 +39,39 @@ function statusIcon(status: string) {
   return <Clock className="w-4 h-4 text-amber-400" />;
 }
 
-function statusColor(status: string) {
-  if (status === "confirmed") return "text-green-400 bg-green-500/10 border-green-500/20";
-  if (status === "cancelled") return "text-red-400 bg-red-500/10 border-red-500/20";
-  return "text-amber-400 bg-amber-500/10 border-amber-500/20";
-}
+const RECORD_TYPES = [
+  { value: "lab_report", label: "Lab Report" },
+  { value: "prescription", label: "Prescription" },
+  { value: "imaging", label: "Imaging" },
+  { value: "discharge_summary", label: "Discharge Summary" },
+  { value: "other", label: "Other" },
+];
 
 export default function PatientProfile({ user, onBack, lang }: Props) {
   const [activeTab, setActiveTab] = useState<ProfileTab>("bookings");
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [favourites, setFavourites] = useState<Professional[]>([]);
+  const [records, setRecords] = useState<HealthRecord[]>([]);
+
   const [loadingBookings, setLoadingBookings] = useState(false);
   const [loadingFavourites, setLoadingFavourites] = useState(false);
+  const [hasLoadedFavourites, setHasLoadedFavourites] = useState(false);
+  const [favouritesError, setFavouritesError] = useState(false);
+  const [loadingRecords, setLoadingRecords] = useState(false);
+  const [hasLoadedRecords, setHasLoadedRecords] = useState(false);
+  const [recordsError, setRecordsError] = useState(false);
+
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [removingFavId, setRemovingFavId] = useState<string | null>(null);
   const [reschedulingId, setReschedulingId] = useState<string | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
-  const { toast } = useToast();
 
+  const [uploadingRecord, setUploadingRecord] = useState(false);
+  const [uploadForm, setUploadForm] = useState({ recordType: "lab_report", bookingId: "" });
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const { toast } = useToast();
   const authBe = getAuthBackend();
 
   const fetchBookings = useCallback(async () => {
@@ -73,20 +89,42 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
 
   const fetchFavourites = useCallback(async () => {
     setLoadingFavourites(true);
+    setFavouritesError(false);
     try {
       const resp = await authBe.patients.getFavourites();
       setFavourites(resp.professionals);
+      setHasLoadedFavourites(true);
     } catch (err) {
       console.error(err);
+      setFavouritesError(true);
+      setHasLoadedFavourites(true);
       toast({ title: "Error", description: "Failed to load favourites.", variant: "destructive" });
     } finally {
       setLoadingFavourites(false);
     }
   }, []);
 
+  const fetchRecords = useCallback(async () => {
+    setLoadingRecords(true);
+    setRecordsError(false);
+    try {
+      const resp = await authBe.patients.listMyHealthRecords();
+      setRecords(resp.records);
+      setHasLoadedRecords(true);
+    } catch (err) {
+      console.error(err);
+      setRecordsError(true);
+      setHasLoadedRecords(true);
+      toast({ title: "Error", description: "Failed to load health records.", variant: "destructive" });
+    } finally {
+      setLoadingRecords(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (activeTab === "bookings") fetchBookings();
-    if (activeTab === "favourites") fetchFavourites();
+    if (activeTab === "favourites" && !hasLoadedFavourites) fetchFavourites();
+    if (activeTab === "records" && !hasLoadedRecords) fetchRecords();
   }, [activeTab]);
 
   const handleCancel = async (bookingId: string) => {
@@ -137,12 +175,49 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
     }
   };
 
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingRecord(true);
+    try {
+      const fileData = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result as string;
+          resolve(result.split(",")[1]);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      await authBe.patients.uploadHealthRecord({
+        fileName: file.name,
+        recordType: uploadForm.recordType,
+        bookingId: uploadForm.bookingId.trim() || undefined,
+        fileData,
+        contentType: file.type,
+      });
+
+      toast({ title: "Record uploaded successfully!" });
+      setUploadForm({ recordType: "lab_report", bookingId: "" });
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      await fetchRecords();
+    } catch (err: any) {
+      console.error(err);
+      toast({ title: "Error", description: err?.message ?? "Failed to upload record.", variant: "destructive" });
+    } finally {
+      setUploadingRecord(false);
+    }
+  };
+
   const upcoming = bookings.filter((b) => b.status !== "cancelled" && new Date(b.requestedAt) > new Date());
   const past = bookings.filter((b) => b.status === "cancelled" || new Date(b.requestedAt) <= new Date());
 
   const TABS: { id: ProfileTab; label: string; icon: React.ElementType }[] = [
     { id: "bookings", label: "My Bookings", icon: CalendarDays },
     { id: "favourites", label: "Favourite Doctors", icon: Heart },
+    { id: "records", label: "Health Records", icon: FileText },
   ];
 
   return (
@@ -238,7 +313,19 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
         <div>
           {loadingFavourites ? (
             <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 text-teal-400 animate-spin" /></div>
-          ) : favourites.length === 0 ? (
+          ) : favouritesError ? (
+            <div className="flex flex-col items-center py-16 gap-4">
+              <AlertCircle className="w-10 h-10 text-red-400" />
+              <p className="text-gray-400">Failed to load favourite doctors.</p>
+              <Button
+                size="sm"
+                onClick={() => { setHasLoadedFavourites(false); fetchFavourites(); }}
+                className="gap-2 bg-teal-600 hover:bg-teal-700 text-white"
+              >
+                <RefreshCw className="w-4 h-4" /> Retry
+              </Button>
+            </div>
+          ) : hasLoadedFavourites && favourites.length === 0 ? (
             <div className="text-center py-16 text-gray-500">No favourite doctors yet. Click the heart icon on a doctor's profile to save them.</div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -259,6 +346,107 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
                   >
                     {removingFavId === p.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <HeartOff className="w-4 h-4" />}
                   </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === "records" && (
+        <div className="space-y-6">
+          <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
+            <h3 className="text-sm font-semibold text-white mb-4 flex items-center gap-2">
+              <Upload className="w-4 h-4 text-teal-400" /> Upload Health Record
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Record Type</label>
+                <select
+                  value={uploadForm.recordType}
+                  onChange={(e) => setUploadForm((f) => ({ ...f, recordType: e.target.value }))}
+                  className="w-full bg-gray-800 border border-gray-700 text-white text-sm rounded-lg px-3 py-2"
+                >
+                  {RECORD_TYPES.map((rt) => (
+                    <option key={rt.value} value={rt.value}>{rt.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Booking ID (optional)</label>
+                <Input
+                  placeholder="Link to a booking..."
+                  value={uploadForm.bookingId}
+                  onChange={(e) => setUploadForm((f) => ({ ...f, bookingId: e.target.value }))}
+                  className="bg-gray-800 border-gray-700 text-white text-sm placeholder:text-gray-600"
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileUpload}
+                disabled={uploadingRecord}
+                className="hidden"
+                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+              />
+              <Button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingRecord}
+                className="bg-teal-600 hover:bg-teal-700 text-white gap-2"
+              >
+                {uploadingRecord ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                {uploadingRecord ? "Uploading..." : "Choose File & Upload"}
+              </Button>
+              <p className="text-xs text-gray-500">PDF, JPEG, PNG, DOC supported</p>
+            </div>
+          </div>
+
+          {loadingRecords ? (
+            <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 text-teal-400 animate-spin" /></div>
+          ) : recordsError ? (
+            <div className="flex flex-col items-center py-12 gap-4">
+              <AlertCircle className="w-10 h-10 text-red-400" />
+              <p className="text-gray-400">Failed to load health records.</p>
+              <Button
+                size="sm"
+                onClick={() => { setHasLoadedRecords(false); fetchRecords(); }}
+                className="gap-2 bg-teal-600 hover:bg-teal-700 text-white"
+              >
+                <RefreshCw className="w-4 h-4" /> Retry
+              </Button>
+            </div>
+          ) : hasLoadedRecords && records.length === 0 ? (
+            <div className="text-center py-12 text-gray-500">No health records uploaded yet.</div>
+          ) : (
+            <div className="space-y-3">
+              {records.map((r) => (
+                <div key={r.id} className="bg-gray-900 border border-gray-800 rounded-2xl p-4 flex items-center gap-4">
+                  <div className="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/25 flex items-center justify-center flex-shrink-0">
+                    <FileText className="w-5 h-5 text-blue-400" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-medium text-sm truncate">{r.fileName}</p>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-400 border border-teal-500/20">
+                        {RECORD_TYPES.find((rt) => rt.value === r.recordType)?.label ?? r.recordType}
+                      </span>
+                      {r.bookingId && (
+                        <span className="text-xs text-gray-500">Booking: {r.bookingId.slice(0, 8)}...</span>
+                      )}
+                    </div>
+                    <p className="text-gray-600 text-xs mt-0.5">{new Date(r.createdAt).toLocaleDateString()}</p>
+                  </div>
+                  <a
+                    href={r.fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-teal-400 hover:text-teal-300 transition-colors flex-shrink-0"
+                    title="Download"
+                  >
+                    <Download className="w-4 h-4" />
+                  </a>
                 </div>
               ))}
             </div>

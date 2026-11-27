@@ -1,27 +1,6 @@
 import { api, APIError, Query } from "encore.dev/api";
 import { db } from "../db";
-
-interface EarningRow {
-  id: string;
-  professional_id: string;
-  booking_id: string;
-  gross_amount: number;
-  platform_fee: number;
-  doctor_payout: number;
-  settled: boolean;
-  created_at: Date;
-}
-
-interface Earning {
-  id: string;
-  professionalId: string;
-  bookingId: string;
-  grossAmount: number;
-  platformFee: number;
-  doctorPayout: number;
-  settled: boolean;
-  createdAt: string;
-}
+import { EarningRow, Earning, rowToEarning } from "./types";
 
 interface GetEarningsParams {
   professionalId: Query<string>;
@@ -45,16 +24,7 @@ export const getEarnings = api<GetEarningsParams, EarningsSummary>(
       SELECT * FROM doctor_earnings WHERE professional_id = ${professionalId} ORDER BY created_at DESC
     `;
 
-    const earnings: Earning[] = rows.map((r) => ({
-      id: r.id,
-      professionalId: r.professional_id,
-      bookingId: r.booking_id,
-      grossAmount: r.gross_amount,
-      platformFee: r.platform_fee,
-      doctorPayout: r.doctor_payout,
-      settled: r.settled,
-      createdAt: r.created_at.toISOString(),
-    }));
+    const earnings: Earning[] = rows.map(rowToEarning);
 
     return {
       earnings,

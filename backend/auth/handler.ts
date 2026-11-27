@@ -31,6 +31,10 @@ export const auth = authHandler<AuthParams, AuthData>(
     const userRow = await db.queryRow<UserRow>`SELECT * FROM users WHERE id = ${sessionRow.user_id}`;
     if (!userRow) throw APIError.unauthenticated("user not found");
 
+    await db.exec`
+      UPDATE sessions SET expires_at = NOW() + INTERVAL '30 days' WHERE token = ${token}
+    `;
+
     const user = rowToUser(userRow);
     return {
       userID: user.id,

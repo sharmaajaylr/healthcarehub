@@ -1,18 +1,7 @@
 import { api, APIError } from "encore.dev/api";
 import { getAuthData } from "~encore/auth";
 import { db } from "../db";
-
-interface EarningRow {
-  id: string;
-  professional_id: string;
-  booking_id: string;
-  gross_amount: number;
-  platform_fee: number;
-  doctor_payout: number;
-  settled: boolean;
-  created_at: Date;
-  professional_name: string;
-}
+import { EarningRow } from "./types";
 
 export const exportEarnings = api.raw(
   { expose: true, auth: true, method: "GET", path: "/platform/earnings/export" },
@@ -39,7 +28,7 @@ export const exportEarnings = api.raw(
         [
           r.id,
           r.professional_id,
-          `"${r.professional_name.replace(/"/g, '""')}"`,
+          `"${(r.professional_name ?? "").replace(/"/g, '""')}"`,
           r.booking_id,
           r.gross_amount,
           r.platform_fee,

@@ -11,6 +11,7 @@ import BookingLookup from "./components/BookingLookup";
 import AdminDashboard from "./components/AdminDashboard";
 import PatientProfile from "./components/PatientProfile";
 import LanguageSwitcher from "./components/LanguageSwitcher";
+import NotificationBell from "./components/NotificationBell";
 import { Toaster } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import {
@@ -179,6 +180,8 @@ export default function App() {
               )}
 
               <LanguageSwitcher current={lang} onChange={setLang} />
+
+              {user && <NotificationBell userId={user.id} />}
 
               {user ? (
                 <div ref={userMenuRef} className="relative">

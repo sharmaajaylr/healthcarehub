@@ -36,6 +36,7 @@ export class Client {
     public readonly auth: auth.ServiceClient
     public readonly bookings: bookings.ServiceClient
     public readonly healthcare: healthcare.ServiceClient
+    public readonly notifications: notifications.ServiceClient
     public readonly patients: patients.ServiceClient
     public readonly platform: platform.ServiceClient
     private readonly options: ClientOptions
@@ -55,6 +56,7 @@ export class Client {
         this.auth = new auth.ServiceClient(base)
         this.bookings = new bookings.ServiceClient(base)
         this.healthcare = new healthcare.ServiceClient(base)
+        this.notifications = new notifications.ServiceClient(base)
         this.patients = new patients.ServiceClient(base)
         this.platform = new platform.ServiceClient(base)
     }
@@ -470,6 +472,39 @@ export namespace healthcare {
  * Import the endpoint handlers to derive the types for the client.
  */
 import {
+    listMyNotifications as api_notifications_inapp_listMyNotifications,
+    markNotificationRead as api_notifications_inapp_markNotificationRead
+} from "~backend/notifications/inapp";
+
+export namespace notifications {
+
+    export class ServiceClient {
+        private baseClient: BaseClient
+
+        constructor(baseClient: BaseClient) {
+            this.baseClient = baseClient
+            this.listMyNotifications = this.listMyNotifications.bind(this)
+            this.markNotificationRead = this.markNotificationRead.bind(this)
+        }
+
+        public async listMyNotifications(): Promise<ResponseType<typeof api_notifications_inapp_listMyNotifications>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/notifications/mine`, {method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_notifications_inapp_listMyNotifications>
+        }
+
+        public async markNotificationRead(params: { id: string }): Promise<ResponseType<typeof api_notifications_inapp_markNotificationRead>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/notifications/${encodeURIComponent(params.id)}/read`, {method: "POST", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_notifications_inapp_markNotificationRead>
+        }
+    }
+}
+
+/**
+ * Import the endpoint handlers to derive the types for the client.
+ */
+import {
     cancelMyBooking as api_patients_bookings_cancelMyBooking,
     getMyBookings as api_patients_bookings_getMyBookings,
     rescheduleMyBooking as api_patients_bookings_rescheduleMyBooking
@@ -479,6 +514,11 @@ import {
     getFavourites as api_patients_favourites_getFavourites,
     removeFavourite as api_patients_favourites_removeFavourite
 } from "~backend/patients/favourites";
+import {
+    getBookingRecords as api_patients_records_getBookingRecords,
+    listMyHealthRecords as api_patients_records_listMyHealthRecords,
+    uploadHealthRecord as api_patients_records_uploadHealthRecord
+} from "~backend/patients/records";
 
 export namespace patients {
 
@@ -489,10 +529,13 @@ export namespace patients {
             this.baseClient = baseClient
             this.addFavourite = this.addFavourite.bind(this)
             this.cancelMyBooking = this.cancelMyBooking.bind(this)
+            this.getBookingRecords = this.getBookingRecords.bind(this)
             this.getFavourites = this.getFavourites.bind(this)
             this.getMyBookings = this.getMyBookings.bind(this)
+            this.listMyHealthRecords = this.listMyHealthRecords.bind(this)
             this.removeFavourite = this.removeFavourite.bind(this)
             this.rescheduleMyBooking = this.rescheduleMyBooking.bind(this)
+            this.uploadHealthRecord = this.uploadHealthRecord.bind(this)
         }
 
         public async addFavourite(params: RequestType<typeof api_patients_favourites_addFavourite>): Promise<void> {
@@ -505,6 +548,12 @@ export namespace patients {
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_patients_bookings_cancelMyBooking>
         }
 
+        public async getBookingRecords(params: { id: string }): Promise<ResponseType<typeof api_patients_records_getBookingRecords>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/bookings/${encodeURIComponent(params.id)}/records`, {method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_patients_records_getBookingRecords>
+        }
+
         public async getFavourites(): Promise<ResponseType<typeof api_patients_favourites_getFavourites>> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI(`/patients/favourites`, {method: "GET", body: undefined})
@@ -515,6 +564,12 @@ export namespace patients {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI(`/patients/bookings`, {method: "GET", body: undefined})
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_patients_bookings_getMyBookings>
+        }
+
+        public async listMyHealthRecords(): Promise<ResponseType<typeof api_patients_records_listMyHealthRecords>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/patients/records`, {method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_patients_records_listMyHealthRecords>
         }
 
         public async removeFavourite(params: { professionalId: string }): Promise<void> {
@@ -530,6 +585,12 @@ export namespace patients {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI(`/patients/bookings/${encodeURIComponent(params.id)}/reschedule`, {method: "PATCH", body: JSON.stringify(body)})
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_patients_bookings_rescheduleMyBooking>
+        }
+
+        public async uploadHealthRecord(params: RequestType<typeof api_patients_records_uploadHealthRecord>): Promise<ResponseType<typeof api_patients_records_uploadHealthRecord>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/patients/records`, {method: "POST", body: JSON.stringify(params)})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_patients_records_uploadHealthRecord>
         }
     }
 }

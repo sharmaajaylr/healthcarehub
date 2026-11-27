@@ -19,47 +19,47 @@ export default function StatsBar() {
   if (!stats) return null;
 
   const availableCount = stats.byAvailability.find((a) => a.availability === "available")?.count ?? 0;
-  const topSpecialty = stats.bySpecialty[0];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <StatCard
-          icon={<Users className="w-5 h-5 text-teal-400" />}
+          icon={<Users className="w-5 h-5" style={{ color: "#7ea8ff" }} />}
           value={stats.total}
           label="Total Professionals"
-          color="teal"
+          borderColor="rgba(43,92,255,0.25)"
         />
         <StatCard
           icon={<CheckCircle2 className="w-5 h-5 text-green-400" />}
           value={availableCount}
           label="Available Now"
-          color="green"
+          borderColor="rgba(34,197,94,0.25)"
         />
         <StatCard
-          icon={<Stethoscope className="w-5 h-5 text-purple-400" />}
+          icon={<Stethoscope className="w-5 h-5" style={{ color: "#a5b4fc" }} />}
           value={stats.bySpecialty.length}
           label="Specialties"
-          color="purple"
+          borderColor="rgba(99,102,241,0.25)"
         />
         <StatCard
           icon={<Clock className="w-5 h-5 text-amber-400" />}
           value={`${stats.avgYearsOfExperience} yrs`}
           label="Avg. Experience"
-          color="amber"
+          borderColor="rgba(245,158,11,0.25)"
         />
       </div>
 
-      {topSpecialty && (
+      {stats.bySpecialty.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2 items-center">
-          <span className="text-xs text-gray-500">Top specialties:</span>
+          <span className="text-xs text-blue-200/50">Top specialties:</span>
           {stats.bySpecialty.slice(0, 6).map((s) => (
             <span
               key={s.specialty}
-              className="text-xs bg-gray-800/80 border border-gray-700 text-gray-300 px-2.5 py-0.5 rounded-full"
+              className="text-xs px-2.5 py-0.5 rounded-full text-gray-300"
+              style={{ background: "rgba(30,79,216,0.15)", border: "1px solid rgba(43,92,255,0.2)" }}
             >
               {s.specialty}
-              <span className="ml-1.5 text-gray-500">({s.count})</span>
+              <span className="ml-1.5 text-blue-200/40">({s.count})</span>
             </span>
           ))}
         </div>
@@ -72,26 +72,19 @@ function StatCard({
   icon,
   value,
   label,
-  color,
+  borderColor,
 }: {
   icon: React.ReactNode;
   value: number | string;
   label: string;
-  color: "teal" | "green" | "purple" | "amber";
+  borderColor: string;
 }) {
-  const borderColors = {
-    teal: "border-teal-500/20",
-    green: "border-green-500/20",
-    purple: "border-purple-500/20",
-    amber: "border-amber-500/20",
-  };
-
   return (
-    <div className={`bg-gray-900/80 border ${borderColors[color]} rounded-2xl p-4 flex items-center gap-3`}>
-      <div className="p-2 bg-gray-800 rounded-xl flex-shrink-0">{icon}</div>
+    <div className="rounded-2xl p-4 flex items-center gap-3 frosted-card-dark" style={{ borderColor }}>
+      <div className="p-2 rounded-xl flex-shrink-0" style={{ background: "rgba(5,8,20,0.5)" }}>{icon}</div>
       <div className="min-w-0">
         <div className="text-white font-bold text-xl leading-tight">{value}</div>
-        <div className="text-gray-400 text-xs truncate">{label}</div>
+        <div className="text-blue-200/60 text-xs truncate">{label}</div>
       </div>
     </div>
   );

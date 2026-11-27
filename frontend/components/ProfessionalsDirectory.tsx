@@ -48,6 +48,12 @@ interface Props {
   lang?: LangCode;
 }
 
+const inputStyle = {
+  background: "rgba(5,8,20,0.6)",
+  border: "1px solid rgba(43,92,255,0.2)",
+  color: "white",
+};
+
 export default function ProfessionalsDirectory({ externalSearch, externalSpecialty, onSearchConsumed, lang = "en" }: Props) {
   const [professionals, setProfessionals] = useState<Professional[]>([]);
   const [total, setTotal] = useState(0);
@@ -172,24 +178,24 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
     || selectedTag || sortBy !== "default" || selectedCity !== "all"
     || minFee || maxFee || consultationMode !== "all" || language !== "all";
 
+  const selectContentStyle = "border" as const;
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      {/* Section Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-teal-500/10 rounded-lg">
-            <Users className="w-5 h-5 text-teal-400" />
+          <div className="p-2 rounded-lg" style={{ background: "rgba(43,92,255,0.15)" }}>
+            <Users className="w-5 h-5" style={{ color: "#7ea8ff" }} />
           </div>
           <div>
             <h2 className="text-2xl font-bold text-white">{t("directory.title", lang)}</h2>
-            <p className="text-gray-400 text-sm mt-0.5">
+            <p className="text-blue-200/60 text-sm mt-0.5">
               {loading ? t("directory.loading", lang) : `${total} ${t("directory.subtitle", lang)}`}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Quick specialty pills */}
       <div className="flex gap-2 overflow-x-auto pb-2 mb-5 scrollbar-none">
         {QUICK_PILLS.map((pill) => {
           const isActive = pill === "All" ? specialty === "All Specialties" : specialty === pill;
@@ -197,11 +203,17 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
             <button
               key={pill}
               onClick={() => { setSpecialty(pill === "All" ? "All Specialties" : pill); resetPage(); }}
-              className={`flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium border transition-all ${
-                isActive
-                  ? "bg-teal-500 border-teal-500 text-white shadow-teal-500/30 shadow-md"
-                  : "bg-gray-800/60 border-gray-700 text-gray-400 hover:border-teal-500/40 hover:text-teal-300"
-              }`}
+              className="flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium transition-all"
+              style={isActive ? {
+                background: "linear-gradient(135deg, #1e4fd8, #2b5cff)",
+                border: "1px solid #2b5cff",
+                color: "white",
+                boxShadow: "0 4px 16px rgba(43,92,255,0.35)"
+              } : {
+                background: "rgba(5,8,20,0.5)",
+                border: "1px solid rgba(43,92,255,0.2)",
+                color: "#a8c4ff",
+              }}
             >
               {pill}
             </button>
@@ -209,26 +221,26 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
         })}
       </div>
 
-      {/* Filters row 1: search + specialty + availability */}
       <div className="flex flex-col sm:flex-row gap-3 mb-3">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-blue-300/50" />
           <Input
             placeholder="Search by name, specialty..."
             value={searchTerm}
             onChange={(e) => { setSearchTerm(e.target.value); resetPage(); }}
-            className="pl-9 bg-gray-900 border-gray-700 text-white placeholder:text-gray-500 focus:border-teal-500"
+            className="pl-9 placeholder:text-blue-200/40"
+            style={inputStyle}
           />
         </div>
         <div className="flex items-center gap-2">
-          <SlidersHorizontal className="w-4 h-4 text-gray-400 flex-shrink-0" />
+          <SlidersHorizontal className="w-4 h-4 text-blue-300/50 flex-shrink-0" />
           <Select value={specialty} onValueChange={(v) => { setSpecialty(v); resetPage(); }}>
-            <SelectTrigger className="w-48 bg-gray-900 border-gray-700 text-white">
+            <SelectTrigger className="w-48 text-white" style={inputStyle}>
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="bg-gray-900 border-gray-700">
+            <SelectContent className="bg-[#0a1a4a] border-[rgba(43,92,255,0.3)] text-white">
               {specialties.map((s) => (
-                <SelectItem key={s} value={s} className="text-gray-200 focus:bg-teal-500/20 focus:text-teal-300">
+                <SelectItem key={s} value={s} className="text-gray-200 focus:bg-blue-600/20 focus:text-blue-200">
                   {s}
                 </SelectItem>
               ))}
@@ -236,11 +248,11 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
           </Select>
         </div>
         <Select value={availability} onValueChange={(v) => { setAvailability(v as AvailabilityFilter); resetPage(); }}>
-          <SelectTrigger className="w-44 bg-gray-900 border-gray-700 text-white">
+          <SelectTrigger className="w-44 text-white" style={inputStyle}>
             <SelectValue placeholder="Availability" />
           </SelectTrigger>
-          <SelectContent className="bg-gray-900 border-gray-700">
-            <SelectItem value="all" className="text-gray-200 focus:bg-teal-500/20">All Availability</SelectItem>
+          <SelectContent className="bg-[#0a1a4a] border-[rgba(43,92,255,0.3)] text-white">
+            <SelectItem value="all" className="text-gray-200 focus:bg-blue-600/20">All Availability</SelectItem>
             <SelectItem value="available" className="text-green-300 focus:bg-green-500/20">
               <span className="flex items-center gap-2"><span className="w-2 h-2 bg-green-400 rounded-full inline-block" />Available</span>
             </SelectItem>
@@ -269,25 +281,24 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
               setLanguage("all");
               setPage(0);
             }}
-            className="text-gray-400 hover:text-white gap-1.5"
+            className="text-blue-300/60 hover:text-white gap-1.5"
           >
             <X className="w-3.5 h-3.5" /> Clear
           </Button>
         )}
       </div>
 
-      {/* Filters row 2: city + sort + consultation mode + language */}
       <div className="flex flex-wrap gap-3 mb-3">
         <div className="flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-gray-400 flex-shrink-0" />
+          <MapPin className="w-4 h-4 text-blue-300/50 flex-shrink-0" />
           <Select value={selectedCity} onValueChange={(v) => { setSelectedCity(v); resetPage(); }}>
-            <SelectTrigger className="w-44 bg-gray-900 border-gray-700 text-white">
+            <SelectTrigger className="w-44 text-white" style={inputStyle}>
               <SelectValue placeholder="All Cities" />
             </SelectTrigger>
-            <SelectContent className="bg-gray-900 border-gray-700">
-              <SelectItem value="all" className="text-gray-200 focus:bg-teal-500/20">All Cities</SelectItem>
+            <SelectContent className="bg-[#0a1a4a] border-[rgba(43,92,255,0.3)]">
+              <SelectItem value="all" className="text-gray-200 focus:bg-blue-600/20">All Cities</SelectItem>
               {cities.map((city) => (
-                <SelectItem key={city} value={city} className="text-gray-200 focus:bg-teal-500/20">
+                <SelectItem key={city} value={city} className="text-gray-200 focus:bg-blue-600/20">
                   {city}
                 </SelectItem>
               ))}
@@ -295,14 +306,14 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
           </Select>
         </div>
         <div className="flex items-center gap-2">
-          <ArrowUpDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
+          <ArrowUpDown className="w-4 h-4 text-blue-300/50 flex-shrink-0" />
           <Select value={sortBy} onValueChange={(v) => { setSortBy(v); resetPage(); }}>
-            <SelectTrigger className="w-44 bg-gray-900 border-gray-700 text-white">
+            <SelectTrigger className="w-44 text-white" style={inputStyle}>
               <SelectValue placeholder="Sort by" />
             </SelectTrigger>
-            <SelectContent className="bg-gray-900 border-gray-700">
+            <SelectContent className="bg-[#0a1a4a] border-[rgba(43,92,255,0.3)]">
               {SORT_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value} className="text-gray-200 focus:bg-teal-500/20">
+                <SelectItem key={opt.value} value={opt.value} className="text-gray-200 focus:bg-blue-600/20">
                   {opt.label}
                 </SelectItem>
               ))}
@@ -310,13 +321,13 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
           </Select>
         </div>
         <div className="flex items-center gap-2">
-          <Video className="w-4 h-4 text-gray-400 flex-shrink-0" />
+          <Video className="w-4 h-4 text-blue-300/50 flex-shrink-0" />
           <Select value={consultationMode} onValueChange={(v) => { setConsultationMode(v as ModeFilter); resetPage(); }}>
-            <SelectTrigger className="w-40 bg-gray-900 border-gray-700 text-white">
+            <SelectTrigger className="w-40 text-white" style={inputStyle}>
               <SelectValue placeholder="All Modes" />
             </SelectTrigger>
-            <SelectContent className="bg-gray-900 border-gray-700">
-              <SelectItem value="all" className="text-gray-200 focus:bg-teal-500/20">All Modes</SelectItem>
+            <SelectContent className="bg-[#0a1a4a] border-[rgba(43,92,255,0.3)]">
+              <SelectItem value="all" className="text-gray-200 focus:bg-blue-600/20">All Modes</SelectItem>
               <SelectItem value="online" className="text-blue-300 focus:bg-blue-500/20">
                 <span className="flex items-center gap-2"><Video className="w-3.5 h-3.5" /> Online</span>
               </SelectItem>
@@ -328,15 +339,15 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
         </div>
         {availableLanguages.length > 0 && (
           <div className="flex items-center gap-2">
-            <Globe className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            <Globe className="w-4 h-4 text-blue-300/50 flex-shrink-0" />
             <Select value={language} onValueChange={(v) => { setLanguage(v); resetPage(); }}>
-              <SelectTrigger className="w-40 bg-gray-900 border-gray-700 text-white">
+              <SelectTrigger className="w-40 text-white" style={inputStyle}>
                 <SelectValue placeholder="All Languages" />
               </SelectTrigger>
-              <SelectContent className="bg-gray-900 border-gray-700">
-                <SelectItem value="all" className="text-gray-200 focus:bg-teal-500/20">All Languages</SelectItem>
+              <SelectContent className="bg-[#0a1a4a] border-[rgba(43,92,255,0.3)]">
+                <SelectItem value="all" className="text-gray-200 focus:bg-blue-600/20">All Languages</SelectItem>
                 {availableLanguages.map((l) => (
-                  <SelectItem key={l} value={l} className="text-gray-200 focus:bg-teal-500/20">{l}</SelectItem>
+                  <SelectItem key={l} value={l} className="text-gray-200 focus:bg-blue-600/20">{l}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -344,36 +355,36 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
         )}
       </div>
 
-      {/* Fee range filter */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        <IndianRupee className="w-4 h-4 text-gray-400 flex-shrink-0" />
+        <IndianRupee className="w-4 h-4 text-blue-300/50 flex-shrink-0" />
         <div className="flex items-center gap-2">
-          <label className="text-xs text-gray-400 whitespace-nowrap">Fee range:</label>
+          <label className="text-xs text-blue-200/50 whitespace-nowrap">Fee range:</label>
           <Input
             type="number"
             min={0}
             placeholder="Min"
             value={minFee}
             onChange={(e) => { setMinFee(e.target.value); resetPage(); }}
-            className="w-24 bg-gray-900 border-gray-700 text-white text-sm placeholder:text-gray-600"
+            className="w-24 text-sm placeholder:text-blue-200/30"
+            style={inputStyle}
           />
-          <span className="text-gray-500 text-sm">—</span>
+          <span className="text-blue-200/40 text-sm">—</span>
           <Input
             type="number"
             min={0}
             placeholder="Max"
             value={maxFee}
             onChange={(e) => { setMaxFee(e.target.value); resetPage(); }}
-            className="w-24 bg-gray-900 border-gray-700 text-white text-sm placeholder:text-gray-600"
+            className="w-24 text-sm placeholder:text-blue-200/30"
+            style={inputStyle}
           />
         </div>
       </div>
 
-      {/* Tag cloud */}
       <div className="mb-6">
         <div className="flex items-center gap-2 mb-2">
-          <Tag className="w-3.5 h-3.5 text-gray-500" />
-          <span className="text-xs text-gray-500 font-medium">Filter by tag</span>
+          <Tag className="w-3.5 h-3.5 text-blue-200/40" />
+          <span className="text-xs text-blue-200/40 font-medium">Filter by tag</span>
         </div>
         <div className="flex flex-wrap gap-2">
           {ALL_TAGS.map((tag) => {
@@ -382,11 +393,16 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
               <button
                 key={tag}
                 onClick={() => { setSelectedTag(active ? "" : tag); resetPage(); }}
-                className={`text-xs px-3 py-1 rounded-full border transition-all ${
-                  active
-                    ? "bg-teal-500/20 border-teal-500/50 text-teal-300"
-                    : "bg-gray-800/50 border-gray-700 text-gray-400 hover:border-teal-500/30 hover:text-teal-400"
-                }`}
+                className="text-xs px-3 py-1 rounded-full transition-all"
+                style={active ? {
+                  background: "rgba(30,79,216,0.25)",
+                  border: "1px solid rgba(43,92,255,0.5)",
+                  color: "#7ea8ff",
+                } : {
+                  background: "rgba(5,8,20,0.4)",
+                  border: "1px solid rgba(43,92,255,0.15)",
+                  color: "#a8c4ff99",
+                }}
               >
                 {tag}
               </button>
@@ -395,18 +411,18 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
         </div>
       </div>
 
-      {/* Grid */}
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {Array.from({ length: PAGE_SIZE }).map((_, i) => (
-            <div key={i} className="bg-gray-900 border border-gray-800 rounded-2xl h-72 animate-pulse" />
+            <div key={i} className="rounded-2xl h-72 animate-pulse"
+              style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(43,92,255,0.1)" }} />
           ))}
         </div>
       ) : professionals.length === 0 ? (
         <div className="text-center py-20">
           <div className="text-5xl mb-4">🔍</div>
           <h3 className="text-xl font-semibold text-white mb-2">No professionals found</h3>
-          <p className="text-gray-400">Try adjusting your search or filters.</p>
+          <p className="text-blue-200/60">Try adjusting your search or filters.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -416,7 +432,6 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
         </div>
       )}
 
-      {/* Pagination */}
       {!loading && total > PAGE_SIZE && (
         <div className="flex items-center justify-center gap-4 mt-8">
           <Button
@@ -424,11 +439,12 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
             size="sm"
             onClick={() => setPage((p) => Math.max(0, p - 1))}
             disabled={page === 0}
-            className="border-gray-700 text-gray-300 hover:text-white hover:border-gray-500 gap-1.5 disabled:opacity-40"
+            className="text-blue-200 gap-1.5 disabled:opacity-40"
+            style={{ background: "rgba(5,8,20,0.5)", border: "1px solid rgba(43,92,255,0.25)" }}
           >
             <ChevronLeft className="w-4 h-4" /> Previous
           </Button>
-          <span className="text-sm text-gray-400">
+          <span className="text-sm text-blue-200/60">
             Page <span className="text-white font-semibold">{page + 1}</span> of{" "}
             <span className="text-white font-semibold">{totalPages}</span>
           </span>
@@ -437,7 +453,8 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
             size="sm"
             onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
             disabled={page >= totalPages - 1}
-            className="border-gray-700 text-gray-300 hover:text-white hover:border-gray-500 gap-1.5 disabled:opacity-40"
+            className="text-blue-200 gap-1.5 disabled:opacity-40"
+            style={{ background: "rgba(5,8,20,0.5)", border: "1px solid rgba(43,92,255,0.25)" }}
           >
             Next <ChevronRight className="w-4 h-4" />
           </Button>

@@ -20,6 +20,7 @@ import {
 import { detectLanguage, LangCode, t } from "@/lib/i18n";
 import { getSavedUser, clearSession, AuthUser, getToken } from "@/lib/auth";
 import backend from "~backend/client";
+import "./tiedye.css";
 
 type View = "directory" | "add" | "dashboard" | "bookings" | "admin" | "profile";
 
@@ -100,20 +101,20 @@ export default function App() {
   const openRegister = () => { setAuthMode("register"); setShowAuth(true); };
 
   return (
-    <div className="dark min-h-screen bg-gray-950 text-gray-100">
-      <nav className="border-b border-gray-800 bg-gray-950/80 backdrop-blur-sm sticky top-0 z-40">
+    <div className="dark min-h-screen tiedye-bg text-gray-100">
+      <nav className="frosted-nav sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div
               className="flex items-center gap-3 cursor-pointer group"
               onClick={() => setView("directory")}
             >
-              <div className="p-2 bg-teal-500/10 rounded-lg group-hover:bg-teal-500/20 transition-colors">
-                <Stethoscope className="w-5 h-5 text-teal-400" />
+              <div className="p-2 rounded-lg" style={{ background: "rgba(43,92,255,0.15)" }}>
+                <Stethoscope className="w-5 h-5" style={{ color: "#7ea8ff" }} />
               </div>
               <div>
                 <span className="font-bold text-white text-lg">Health Care</span>
-                <span className="text-teal-400 text-lg font-bold"> Hub</span>
+                <span className="text-lg font-bold" style={{ color: "#7ea8ff" }}> Hub</span>
               </div>
             </div>
 
@@ -122,7 +123,7 @@ export default function App() {
                 variant="ghost"
                 size="sm"
                 onClick={() => setView("directory")}
-                className={`gap-2 hidden sm:flex ${view === "directory" ? "text-teal-400 bg-teal-500/10" : "text-gray-400 hover:text-white"}`}
+                className={`gap-2 hidden sm:flex ${view === "directory" ? "text-blue-300 bg-blue-500/15" : "text-gray-400 hover:text-white"}`}
               >
                 <Users className="w-4 h-4" />
                 {t("nav.directory", lang)}
@@ -132,7 +133,7 @@ export default function App() {
                 variant="ghost"
                 size="sm"
                 onClick={() => setView("bookings")}
-                className={`gap-2 hidden sm:flex ${view === "bookings" ? "text-purple-400 bg-purple-500/10" : "text-gray-400 hover:text-white"}`}
+                className={`gap-2 hidden sm:flex ${view === "bookings" ? "text-blue-300 bg-blue-500/15" : "text-gray-400 hover:text-white"}`}
               >
                 <CalendarDays className="w-4 h-4" />
                 My Bookings
@@ -143,7 +144,7 @@ export default function App() {
                   variant="ghost"
                   size="sm"
                   onClick={() => setView("dashboard")}
-                  className={`gap-2 hidden sm:flex ${view === "dashboard" ? "text-teal-400 bg-teal-500/10" : "text-gray-400 hover:text-white"}`}
+                  className={`gap-2 hidden sm:flex ${view === "dashboard" ? "text-blue-300 bg-blue-500/15" : "text-gray-400 hover:text-white"}`}
                 >
                   <LayoutDashboard className="w-4 h-4" />
                   {t("nav.dashboard", lang)}
@@ -169,7 +170,8 @@ export default function App() {
                     if (!user) { openLogin(); return; }
                     setView("add");
                   }}
-                  className="gap-2 bg-teal-500 hover:bg-teal-600 text-white hidden sm:flex"
+                  className="gap-2 hidden sm:flex text-white"
+                  style={{ background: "linear-gradient(135deg, #1e4fd8, #2b5cff)" }}
                 >
                   <Plus className="w-4 h-4" />
                   {t("nav.addDoctor", lang)}
@@ -182,23 +184,25 @@ export default function App() {
                 <div ref={userMenuRef} className="relative">
                   <button
                     onClick={() => setUserMenuOpen((o) => !o)}
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gray-800 border border-gray-700 hover:border-teal-500/50 transition-all text-sm"
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all text-sm"
+                    style={{ background: "rgba(30,79,216,0.15)", border: "1px solid rgba(43,92,255,0.3)" }}
                   >
-                    <div className="w-6 h-6 rounded-full bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center text-xs font-bold text-white">
+                    <div className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white"
+                      style={{ background: "linear-gradient(135deg, #1e4fd8, #2b5cff)" }}>
                       {user.name[0]}
                     </div>
                     <span className="text-gray-200 hidden sm:inline max-w-24 truncate">{user.name}</span>
                     <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform ${userMenuOpen ? "rotate-180" : ""}`} />
                   </button>
                   {userMenuOpen && (
-                    <div className="absolute right-0 top-full mt-2 w-52 bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl z-50 overflow-hidden">
-                      <div className="px-4 py-3 border-b border-gray-800">
+                    <div className="absolute right-0 top-full mt-2 w-52 rounded-2xl shadow-2xl z-50 overflow-hidden frosted-card-dark">
+                      <div className="px-4 py-3" style={{ borderBottom: "1px solid rgba(43,92,255,0.15)" }}>
                         <p className="text-white font-semibold text-sm truncate">{user.name}</p>
                         <p className="text-gray-500 text-xs truncate">{user.email}</p>
                         <span className={`inline-block mt-1 text-xs px-2 py-0.5 rounded-full ${
-                          user.role === "doctor" ? "bg-purple-500/15 text-purple-400"
+                          user.role === "doctor" ? "bg-blue-500/15 text-blue-300"
                           : user.role === "admin" ? "bg-amber-500/15 text-amber-400"
-                          : "bg-teal-500/15 text-teal-400"
+                          : "bg-blue-500/15 text-blue-300"
                         }`}>
                           {user.role}
                         </span>
@@ -206,7 +210,10 @@ export default function App() {
                       {user.role === "doctor" && (
                         <button
                           onClick={() => { setView("dashboard"); setUserMenuOpen(false); }}
-                          className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-teal-500/10 hover:text-teal-300 transition-colors"
+                          className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:text-blue-300 transition-colors"
+                          style={{ background: "transparent" }}
+                          onMouseEnter={e => (e.currentTarget.style.background = "rgba(30,79,216,0.12)")}
+                          onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
                         >
                           <LayoutDashboard className="w-4 h-4" /> {t("nav.dashboard", lang)}
                         </button>
@@ -221,23 +228,32 @@ export default function App() {
                       )}
                       <button
                         onClick={() => { setView("profile"); setUserMenuOpen(false); }}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-blue-500/10 hover:text-blue-300 transition-colors"
+                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:text-blue-300 transition-colors"
+                        style={{ background: "transparent" }}
+                        onMouseEnter={e => (e.currentTarget.style.background = "rgba(30,79,216,0.12)")}
+                        onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
                       >
                         <User className="w-4 h-4" /> My Profile
                       </button>
                       <button
                         onClick={() => { setView("bookings"); setUserMenuOpen(false); }}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-purple-500/10 hover:text-purple-300 transition-colors"
+                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:text-blue-300 transition-colors"
+                        style={{ background: "transparent" }}
+                        onMouseEnter={e => (e.currentTarget.style.background = "rgba(30,79,216,0.12)")}
+                        onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
                       >
                         <CalendarDays className="w-4 h-4" /> My Bookings
                       </button>
                       <button
                         onClick={() => { setView("directory"); setUserMenuOpen(false); }}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-gray-800 transition-colors"
+                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 transition-colors"
+                        style={{ background: "transparent" }}
+                        onMouseEnter={e => (e.currentTarget.style.background = "rgba(255,255,255,0.05)")}
+                        onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
                       >
                         <Users className="w-4 h-4" /> {t("nav.directory", lang)}
                       </button>
-                      <div className="border-t border-gray-800">
+                      <div style={{ borderTop: "1px solid rgba(43,92,255,0.15)" }}>
                         <button
                           onClick={handleLogout}
                           className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-400 hover:bg-red-500/10 transition-colors"
@@ -262,7 +278,8 @@ export default function App() {
                   <Button
                     size="sm"
                     onClick={openRegister}
-                    className="bg-teal-500 hover:bg-teal-600 text-white gap-1.5"
+                    className="gap-1.5 text-white"
+                    style={{ background: "linear-gradient(135deg, #1e4fd8, #2b5cff)" }}
                   >
                     <UserCircle2 className="w-4 h-4" />
                     <span className="hidden sm:inline">{t("nav.register", lang)}</span>
@@ -283,7 +300,7 @@ export default function App() {
               lang={lang}
             />
             <SpecialtiesSection onSelect={handleSpecialtySelect} />
-            <div className="border-t border-gray-800/60 bg-gray-900/30">
+            <div style={{ borderTop: "1px solid rgba(43,92,255,0.15)", background: "rgba(10,26,74,0.3)" }}>
               <StatsBar />
             </div>
             <div ref={directoryRef}>

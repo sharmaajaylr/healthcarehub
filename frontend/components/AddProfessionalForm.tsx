@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Plus, ArrowLeft, Stethoscope } from "lucide-react";
+import { Plus, ArrowLeft, Stethoscope, Upload, ImageIcon, Loader2 } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 
 
@@ -60,6 +60,8 @@ export default function AddProfessionalForm({ onAdded, onCancel }: Props) {
   const [form, setForm] = useState<FormData>(EMPTY_FORM);
   const [loading, setLoading] = useState(false);
   const [specialties, setSpecialties] = useState<string[]>(FALLBACK_SPECIALTIES);
+  const [profileImageUrl, setProfileImageUrl] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -74,6 +76,24 @@ export default function AddProfessionalForm({ onAdded, onCancel }: Props) {
   const set = (field: keyof FormData) => (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => setForm((f) => ({ ...f, [field]: e.target.value }));
+
+  const handleImageFileUpload = async (file: File, tempId: string) => {
+    setUploadingImage(true);
+    try {
+      const { uploadUrl, publicUrl } = await backend.healthcare.getProfileImageUploadUrl({
+        id: tempId,
+        contentType: file.type,
+      });
+      await fetch(uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+      setProfileImageUrl(publicUrl);
+      toast({ title: "Image uploaded!" });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to upload image.", variant: "destructive" });
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,6 +114,7 @@ export default function AddProfessionalForm({ onAdded, onCancel }: Props) {
         yearsOfExperience: parseInt(form.yearsOfExperience) || 0,
         languages: form.languages.split(",").map((l) => l.trim()).filter(Boolean),
         availability: form.availability,
+        profileImageUrl: profileImageUrl || undefined,
         tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
       });
       toast({ title: "Success!", description: "Professional added to the directory." });
@@ -134,6 +155,40 @@ export default function AddProfessionalForm({ onAdded, onCancel }: Props) {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-5">
+            <FormField label="Profile Image">
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 rounded-xl overflow-hidden bg-gray-800 border border-gray-700 flex items-center justify-center flex-shrink-0">
+                  {profileImageUrl ? (
+                    <img src={profileImageUrl} alt="Preview" className="w-full h-full object-cover" />
+                  ) : (
+                    <ImageIcon className="w-7 h-7 text-gray-600" />
+                  )}
+                </div>
+                <div>
+                  <label className="cursor-pointer">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          const tempId = `new-${Date.now()}`;
+                          handleImageFileUpload(file, tempId);
+                        }
+                      }}
+                      disabled={uploadingImage}
+                    />
+                    <div className="flex items-center gap-2 px-3 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg text-sm text-gray-300 transition-colors cursor-pointer">
+                      {uploadingImage ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                      {uploadingImage ? "Uploading..." : "Upload Photo"}
+                    </div>
+                  </label>
+                  <p className="text-xs text-gray-500 mt-1">JPG, PNG, or WebP</p>
+                </div>
+              </div>
+            </FormField>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField label="Full Name *">
                 <Input

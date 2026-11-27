@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import { db } from "../db";
 import { validateEmail } from "../lib/validators";
 import { User, UserRow, rowToUser } from "./types";
+import { createSession } from "./session";
 
 interface LoginParams {
   email: string;
@@ -24,12 +25,7 @@ export const login = api<LoginParams, { user: User; token: string }>(
     const valid = await bcrypt.compare(password, userRow.password_hash);
     if (!valid) throw APIError.unauthenticated("invalid email or password");
 
-    const token = `tok-${Date.now()}-${Math.random().toString(36).slice(2, 16)}`;
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-    await db.exec`
-      INSERT INTO sessions (token, user_id, expires_at) VALUES (${token}, ${userRow.id}, ${expiresAt})
-    `;
-
+    const token = await createSession(userRow.id);
     return { user: rowToUser(userRow), token };
   }
 );

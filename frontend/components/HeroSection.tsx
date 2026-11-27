@@ -4,22 +4,73 @@ import {
   CheckCircle2, Users, BookOpen, Star, Globe, Search, MapPin,
   Video, Building2, TrendingUp, Heart, Shield, Zap,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { t, LangCode } from "@/lib/i18n";
+import backend from "~backend/client";
+import type { ProfessionalSummary } from "~backend/healthcare/search";
 
 interface Props {
   onSearch: (term: string) => void;
   onSpecialtySelect: (specialty: string) => void;
+  onProfessionalSelect?: (id: string) => void;
   lang: LangCode;
 }
 
 const QUICK_SEARCHES = ["Cardiologist", "Dermatologist", "Neurologist", "Psychiatrist", "Diabetologist"];
 
-export default function HeroSection({ onSearch, onSpecialtySelect, lang }: Props) {
+export default function HeroSection({ onSearch, onSpecialtySelect, onProfessionalSelect, lang }: Props) {
   const [searchInput, setSearchInput] = useState("");
+  const [suggestions, setSuggestions] = useState<ProfessionalSummary[]>([]);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (!searchInput.trim() || searchInput.trim().length < 2) {
+      setSuggestions([]);
+      setShowDropdown(false);
+      return;
+    }
+    debounceRef.current = setTimeout(async () => {
+      setLoadingSuggestions(true);
+      try {
+        const resp = await backend.healthcare.searchProfessionals({ q: searchInput.trim() });
+        setSuggestions(resp.professionals);
+        setShowDropdown(resp.professionals.length > 0);
+      } catch {
+        setSuggestions([]);
+        setShowDropdown(false);
+      } finally {
+        setLoadingSuggestions(false);
+      }
+    }, 300);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [searchInput]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setShowDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const handleSearch = () => {
-    if (searchInput.trim()) onSearch(searchInput.trim());
+    if (searchInput.trim()) {
+      setShowDropdown(false);
+      onSearch(searchInput.trim());
+    }
+  };
+
+  const handleSuggestionClick = (p: ProfessionalSummary) => {
+    setSearchInput(p.name);
+    setShowDropdown(false);
+    onSearch(p.name);
+    if (onProfessionalSelect) onProfessionalSelect(p.id);
   };
 
   return (
@@ -99,16 +150,39 @@ export default function HeroSection({ onSearch, onSpecialtySelect, lang }: Props
         <div className="max-w-3xl mx-auto mb-8">
           <p className="text-center text-blue-200/70 text-sm mb-3">Find the right doctor for you</p>
           <div className="flex flex-col sm:flex-row gap-2 rounded-2xl p-2 frosted-card">
-            <div className="flex items-center gap-2 flex-1 rounded-xl px-4 py-2.5"
-              style={{ background: "rgba(5,8,20,0.5)" }}>
-              <Search className="w-4 h-4 text-blue-300/60 flex-shrink-0" />
-              <input
-                className="bg-transparent text-white placeholder:text-blue-200/40 text-sm outline-none w-full"
-                placeholder={t("hero.searchPlaceholder", lang)}
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-              />
+            <div className="relative flex-1" ref={dropdownRef}>
+              <div className="flex items-center gap-2 rounded-xl px-4 py-2.5"
+                style={{ background: "rgba(5,8,20,0.5)" }}>
+                <Search className="w-4 h-4 text-blue-300/60 flex-shrink-0" />
+                <input
+                  className="bg-transparent text-white placeholder:text-blue-200/40 text-sm outline-none w-full"
+                  placeholder={t("hero.searchPlaceholder", lang)}
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+                  onFocus={() => suggestions.length > 0 && setShowDropdown(true)}
+                />
+              </div>
+              {showDropdown && (
+                <div className="absolute top-full left-0 right-0 mt-1 z-50 rounded-xl overflow-hidden shadow-2xl"
+                  style={{ background: "#0d1225", border: "1px solid rgba(43,92,255,0.25)" }}>
+                  {suggestions.map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => handleSuggestionClick(p)}
+                      className="w-full text-left px-4 py-2.5 hover:bg-blue-500/10 transition-colors flex items-start gap-3"
+                    >
+                      <div className="w-7 h-7 rounded-lg bg-blue-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <span className="text-xs font-bold text-blue-300">{p.name.split(" ").map((w) => w[0]).join("").slice(0, 2)}</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-white text-sm font-medium truncate">{p.name}</p>
+                        <p className="text-blue-300/60 text-xs">{p.specialty} · {p.location}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2 rounded-xl px-4 py-2.5 sm:w-44"
               style={{ background: "rgba(5,8,20,0.5)" }}>

@@ -238,10 +238,12 @@ import { listProfessionals as api_healthcare_list_listProfessionals } from "~bac
 import { listReviews as api_healthcare_listReviews_listReviews } from "~backend/healthcare/listReviews";
 import { getLocations as api_healthcare_locations_getLocations } from "~backend/healthcare/locations";
 import { getMyProfessionalProfile as api_healthcare_me_getMyProfessionalProfile } from "~backend/healthcare/me";
+import { searchProfessionals as api_healthcare_search_searchProfessionals } from "~backend/healthcare/search";
 import { setFeatured as api_healthcare_setFeatured_setFeatured } from "~backend/healthcare/setFeatured";
 import { getSpecialties as api_healthcare_specialties_getSpecialties } from "~backend/healthcare/specialties";
 import { getProfessionalsStats as api_healthcare_stats_getProfessionalsStats } from "~backend/healthcare/stats";
 import { updateProfessional as api_healthcare_update_updateProfessional } from "~backend/healthcare/update";
+import { getProfileImageUploadUrl as api_healthcare_uploadImage_getProfileImageUploadUrl } from "~backend/healthcare/uploadImage";
 
 export namespace healthcare {
 
@@ -259,10 +261,12 @@ export namespace healthcare {
             this.getMyProfessionalProfile = this.getMyProfessionalProfile.bind(this)
             this.getProfessional = this.getProfessional.bind(this)
             this.getProfessionalsStats = this.getProfessionalsStats.bind(this)
+            this.getProfileImageUploadUrl = this.getProfileImageUploadUrl.bind(this)
             this.getSpecialties = this.getSpecialties.bind(this)
             this.listProfessionals = this.listProfessionals.bind(this)
             this.listReviews = this.listReviews.bind(this)
             this.putAvailability = this.putAvailability.bind(this)
+            this.searchProfessionals = this.searchProfessionals.bind(this)
             this.setFeatured = this.setFeatured.bind(this)
             this.updateProfessional = this.updateProfessional.bind(this)
         }
@@ -334,6 +338,17 @@ export namespace healthcare {
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_stats_getProfessionalsStats>
         }
 
+        public async getProfileImageUploadUrl(params: RequestType<typeof api_healthcare_uploadImage_getProfileImageUploadUrl>): Promise<ResponseType<typeof api_healthcare_uploadImage_getProfileImageUploadUrl>> {
+            // Construct the body with only the fields which we want encoded within the body (excluding query string or header fields)
+            const body: Record<string, any> = {
+                contentType: params.contentType,
+            }
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/professionals/${encodeURIComponent(params.id)}/profile-image-url`, {method: "POST", body: JSON.stringify(body)})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_uploadImage_getProfileImageUploadUrl>
+        }
+
         public async getSpecialties(): Promise<ResponseType<typeof api_healthcare_specialties_getSpecialties>> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI(`/professionals/specialties`, {method: "GET", body: undefined})
@@ -379,6 +394,17 @@ export namespace healthcare {
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_availability_putAvailability>
         }
 
+        public async searchProfessionals(params: RequestType<typeof api_healthcare_search_searchProfessionals>): Promise<ResponseType<typeof api_healthcare_search_searchProfessionals>> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                q: params.q,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/professionals/search`, {query, method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_healthcare_search_searchProfessionals>
+        }
+
         public async setFeatured(params: RequestType<typeof api_healthcare_setFeatured_setFeatured>): Promise<ResponseType<typeof api_healthcare_setFeatured_setFeatured>> {
             // Construct the body with only the fields which we want encoded within the body (excluding query string or header fields)
             const body: Record<string, any> = {
@@ -421,7 +447,8 @@ export namespace healthcare {
  */
 import {
     cancelMyBooking as api_patients_bookings_cancelMyBooking,
-    getMyBookings as api_patients_bookings_getMyBookings
+    getMyBookings as api_patients_bookings_getMyBookings,
+    rescheduleMyBooking as api_patients_bookings_rescheduleMyBooking
 } from "~backend/patients/bookings";
 import {
     addFavourite as api_patients_favourites_addFavourite,
@@ -441,6 +468,7 @@ export namespace patients {
             this.getFavourites = this.getFavourites.bind(this)
             this.getMyBookings = this.getMyBookings.bind(this)
             this.removeFavourite = this.removeFavourite.bind(this)
+            this.rescheduleMyBooking = this.rescheduleMyBooking.bind(this)
         }
 
         public async addFavourite(params: RequestType<typeof api_patients_favourites_addFavourite>): Promise<void> {
@@ -468,6 +496,17 @@ export namespace patients {
         public async removeFavourite(params: { professionalId: string }): Promise<void> {
             await this.baseClient.callTypedAPI(`/patients/favourites/${encodeURIComponent(params.professionalId)}`, {method: "DELETE", body: undefined})
         }
+
+        public async rescheduleMyBooking(params: RequestType<typeof api_patients_bookings_rescheduleMyBooking>): Promise<ResponseType<typeof api_patients_bookings_rescheduleMyBooking>> {
+            // Construct the body with only the fields which we want encoded within the body (excluding query string or header fields)
+            const body: Record<string, any> = {
+                requestedAt: params.requestedAt,
+            }
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/patients/bookings/${encodeURIComponent(params.id)}/reschedule`, {method: "PATCH", body: JSON.stringify(body)})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_patients_bookings_rescheduleMyBooking>
+        }
     }
 }
 
@@ -490,12 +529,18 @@ export namespace platform {
 
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
+            this.exportEarnings = this.exportEarnings.bind(this)
             this.getConfig = this.getConfig.bind(this)
             this.getEarnings = this.getEarnings.bind(this)
             this.getFeeBreakdown = this.getFeeBreakdown.bind(this)
             this.listAllEarnings = this.listAllEarnings.bind(this)
             this.settleEarning = this.settleEarning.bind(this)
             this.updateConfig = this.updateConfig.bind(this)
+        }
+
+        public async exportEarnings(options: PickMethods<"GET"> = {}): Promise<globalThis.Response> {
+            options.method ||= "GET";
+            return this.baseClient.callAPI(`/platform/earnings/export`, options)
         }
 
         public async getConfig(): Promise<ResponseType<typeof api_platform_config_getConfig>> {

@@ -2,12 +2,14 @@ import { useState, useEffect, useCallback } from "react";
 import backend from "~backend/client";
 import type { Professional } from "~backend/healthcare/types";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
+import { getAuthBackend } from "@/lib/authClient";
 import { AuthUser } from "@/lib/auth";
 import { LangCode } from "@/lib/i18n";
 import {
-  ArrowLeft, Loader2, CalendarDays, Heart, HeartOff, X, User,
-  Clock, CheckCircle2, XCircle,
+  ArrowLeft, Loader2, CalendarDays, Heart, HeartOff, X,
+  Clock, CheckCircle2, XCircle, Calendar,
 } from "lucide-react";
 
 interface Props {
@@ -29,11 +31,6 @@ interface Booking {
 
 type ProfileTab = "bookings" | "favourites";
 
-function getAuthBackend() {
-  const token = localStorage.getItem("hch_token");
-  return backend.with({ requestInit: { headers: { Authorization: `Bearer ${token ?? ""}` } } });
-}
-
 function statusIcon(status: string) {
   if (status === "confirmed") return <CheckCircle2 className="w-4 h-4 text-green-400" />;
   if (status === "cancelled") return <XCircle className="w-4 h-4 text-red-400" />;
@@ -54,6 +51,9 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
   const [loadingFavourites, setLoadingFavourites] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [removingFavId, setRemovingFavId] = useState<string | null>(null);
+  const [reschedulingId, setReschedulingId] = useState<string | null>(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState<string | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState("");
   const { toast } = useToast();
 
   const authBe = getAuthBackend();
@@ -100,6 +100,26 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
       toast({ title: "Error", description: "Failed to cancel booking.", variant: "destructive" });
     } finally {
       setCancellingId(null);
+    }
+  };
+
+  const handleReschedule = async (bookingId: string) => {
+    if (!rescheduleDate) {
+      toast({ title: "Please select a date and time.", variant: "destructive" });
+      return;
+    }
+    setReschedulingId(bookingId);
+    try {
+      const updated = await authBe.patients.rescheduleMyBooking({ id: bookingId, requestedAt: new Date(rescheduleDate).toISOString() });
+      setBookings((prev) => prev.map((b) => (b.id === updated.id ? { ...b, requestedAt: updated.requestedAt } : b)));
+      setRescheduleTarget(null);
+      setRescheduleDate("");
+      toast({ title: "Booking rescheduled!" });
+    } catch (err: any) {
+      console.error(err);
+      toast({ title: "Error", description: err?.message ?? "Failed to reschedule booking.", variant: "destructive" });
+    } finally {
+      setReschedulingId(null);
     }
   };
 
@@ -172,7 +192,18 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
                   <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">Upcoming</h3>
                   <div className="space-y-3">
                     {upcoming.map((b) => (
-                      <BookingCard key={b.id} booking={b} onCancel={handleCancel} cancellingId={cancellingId} />
+                      <BookingCard
+                        key={b.id}
+                        booking={b}
+                        onCancel={handleCancel}
+                        cancellingId={cancellingId}
+                        onReschedule={(id) => { setRescheduleTarget(id || null); setRescheduleDate(""); }}
+                        rescheduleTarget={rescheduleTarget}
+                        rescheduleDate={rescheduleDate}
+                        onRescheduleDateChange={setRescheduleDate}
+                        onRescheduleConfirm={handleReschedule}
+                        reschedulingId={reschedulingId}
+                      />
                     ))}
                   </div>
                 </div>
@@ -182,7 +213,18 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
                   <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">Past / Cancelled</h3>
                   <div className="space-y-3">
                     {past.map((b) => (
-                      <BookingCard key={b.id} booking={b} onCancel={handleCancel} cancellingId={cancellingId} />
+                      <BookingCard
+                        key={b.id}
+                        booking={b}
+                        onCancel={handleCancel}
+                        cancellingId={cancellingId}
+                        onReschedule={() => {}}
+                        rescheduleTarget={null}
+                        rescheduleDate=""
+                        onRescheduleDateChange={() => {}}
+                        onRescheduleConfirm={() => {}}
+                        reschedulingId={null}
+                      />
                     ))}
                   </div>
                 </div>
@@ -227,40 +269,88 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
   );
 }
 
-function BookingCard({ booking: b, onCancel, cancellingId }: {
+function BookingCard({ booking: b, onCancel, cancellingId, onReschedule, rescheduleTarget, rescheduleDate, onRescheduleDateChange, onRescheduleConfirm, reschedulingId }: {
   booking: Booking;
   onCancel: (id: string) => void;
   cancellingId: string | null;
+  onReschedule: (id: string) => void;
+  rescheduleTarget: string | null;
+  rescheduleDate: string;
+  onRescheduleDateChange: (val: string) => void;
+  onRescheduleConfirm: (id: string) => void;
+  reschedulingId: string | null;
 }) {
+  const isRescheduling = rescheduleTarget === b.id;
   return (
-    <div className="bg-gray-900 border border-gray-800 rounded-2xl p-4 flex items-start gap-3">
-      <div className="mt-0.5">
-        {b.status === "confirmed" ? <CheckCircle2 className="w-5 h-5 text-green-400" /> :
-         b.status === "cancelled" ? <XCircle className="w-5 h-5 text-red-400" /> :
-         <Clock className="w-5 h-5 text-amber-400" />}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-1">
-          <span className={`text-xs px-2 py-0.5 rounded-full border font-medium ${
-            b.status === "confirmed" ? "text-green-400 bg-green-500/10 border-green-500/20" :
-            b.status === "cancelled" ? "text-red-400 bg-red-500/10 border-red-500/20" :
-            "text-amber-400 bg-amber-500/10 border-amber-500/20"
-          }`}>{b.status}</span>
-          <span className="text-xs text-gray-500">{b.consultationMode}</span>
+    <div className="bg-gray-900 border border-gray-800 rounded-2xl p-4">
+      <div className="flex items-start gap-3">
+        <div className="mt-0.5">
+          {b.status === "confirmed" ? <CheckCircle2 className="w-5 h-5 text-green-400" /> :
+           b.status === "cancelled" ? <XCircle className="w-5 h-5 text-red-400" /> :
+           <Clock className="w-5 h-5 text-amber-400" />}
         </div>
-        <p className="text-white font-medium text-sm">{b.patientName}</p>
-        <p className="text-gray-400 text-xs mt-0.5">{new Date(b.requestedAt).toLocaleString()}</p>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 mb-1">
+            <span className={`text-xs px-2 py-0.5 rounded-full border font-medium ${
+              b.status === "confirmed" ? "text-green-400 bg-green-500/10 border-green-500/20" :
+              b.status === "cancelled" ? "text-red-400 bg-red-500/10 border-red-500/20" :
+              "text-amber-400 bg-amber-500/10 border-amber-500/20"
+            }`}>{b.status}</span>
+            <span className="text-xs text-gray-500">{b.consultationMode}</span>
+          </div>
+          <p className="text-white font-medium text-sm">{b.patientName}</p>
+          <p className="text-gray-400 text-xs mt-0.5">{new Date(b.requestedAt).toLocaleString()}</p>
+        </div>
+        {b.status === "pending" && (
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <Button
+              size="sm"
+              onClick={() => onReschedule(b.id)}
+              disabled={cancellingId === b.id || reschedulingId === b.id}
+              className="h-7 text-xs bg-blue-600/80 hover:bg-blue-600 text-white gap-1"
+            >
+              <Calendar className="w-3 h-3" />
+              Reschedule
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => onCancel(b.id)}
+              disabled={cancellingId === b.id || reschedulingId === b.id}
+              className="h-7 text-xs bg-red-600/80 hover:bg-red-600 text-white gap-1"
+            >
+              {cancellingId === b.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <X className="w-3 h-3" />}
+              Cancel
+            </Button>
+          </div>
+        )}
       </div>
-      {b.status === "pending" && (
-        <Button
-          size="sm"
-          onClick={() => onCancel(b.id)}
-          disabled={cancellingId === b.id}
-          className="h-7 text-xs bg-red-600/80 hover:bg-red-600 text-white gap-1 flex-shrink-0"
-        >
-          {cancellingId === b.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <X className="w-3 h-3" />}
-          Cancel
-        </Button>
+      {isRescheduling && (
+        <div className="mt-3 pt-3 border-t border-gray-800 flex items-center gap-2">
+          <Input
+            type="datetime-local"
+            value={rescheduleDate}
+            onChange={(e) => onRescheduleDateChange(e.target.value)}
+            min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+            className="bg-gray-800 border-gray-700 text-white text-xs h-8 flex-1"
+          />
+          <Button
+            size="sm"
+            onClick={() => onRescheduleConfirm(b.id)}
+            disabled={reschedulingId === b.id}
+            className="h-8 text-xs bg-teal-600 hover:bg-teal-700 text-white gap-1"
+          >
+            {reschedulingId === b.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+            Confirm
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => { onRescheduleDateChange(""); onReschedule(""); }}
+            className="h-8 text-xs text-gray-400"
+          >
+            <X className="w-3 h-3" />
+          </Button>
+        </div>
       )}
     </div>
   );

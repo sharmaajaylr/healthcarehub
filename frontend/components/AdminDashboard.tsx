@@ -4,9 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
 import { getToken } from "@/lib/auth";
+import { getAuthBackend } from "@/lib/authClient";
 import {
   Settings, IndianRupee, CalendarDays, Loader2, CheckCircle2, Star,
-  BarChart3, RefreshCw, Shield,
+  BarChart3, RefreshCw, Shield, XCircle, Download,
 } from "lucide-react";
 
 type AdminTab = "bookings" | "earnings" | "config";
@@ -41,11 +42,6 @@ interface Config {
   minConsultationFee: number;
 }
 
-function getAuthBackend() {
-  const token = localStorage.getItem("hch_token");
-  return backend.with({ requestInit: { headers: { Authorization: `Bearer ${token ?? ""}` } } });
-}
-
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<AdminTab>("bookings");
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -57,6 +53,8 @@ export default function AdminDashboard() {
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const [featuringId, setFeaturingId] = useState<string | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [bookingActionId, setBookingActionId] = useState<string | null>(null);
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [configForm, setConfigForm] = useState({ platformFeePct: "", doctorPayoutPct: "", currency: "", minConsultationFee: "" });
   const { toast } = useToast();
 
@@ -136,6 +134,45 @@ export default function AdminDashboard() {
       toast({ title: "Error", description: "Failed to update featured status.", variant: "destructive" });
     } finally {
       setFeaturingId(null);
+    }
+  };
+
+  const handleBookingStatusUpdate = async (bookingId: string, status: "confirmed" | "cancelled") => {
+    setBookingActionId(bookingId);
+    try {
+      const updated = await authBe.bookings.updateBookingStatus({ id: bookingId, status });
+      setBookings((prev) => prev.map((b) => (b.id === bookingId ? { ...b, status: updated.status } : b)));
+      toast({ title: status === "confirmed" ? "Booking confirmed!" : "Booking cancelled." });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: `Failed to ${status} booking.`, variant: "destructive" });
+    } finally {
+      setBookingActionId(null);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setExportingCsv(true);
+    try {
+      const token = getToken();
+      const resp = await fetch("https://healthcare-provider-directory-api-dbchbnc82vjh023f8eg0.api.lp.dev/platform/earnings/export", {
+        headers: { Authorization: `Bearer ${token ?? ""}` },
+      });
+      if (!resp.ok) throw new Error("Export failed");
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `earnings-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to export earnings.", variant: "destructive" });
+    } finally {
+      setExportingCsv(false);
     }
   };
 
@@ -220,6 +257,7 @@ export default function AdminDashboard() {
                     <th className="px-5 py-3">Mode</th>
                     <th className="px-5 py-3">Date</th>
                     <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-800">
@@ -231,6 +269,30 @@ export default function AdminDashboard() {
                       <td className="px-5 py-3 text-gray-400">{new Date(b.requestedAt).toLocaleDateString()}</td>
                       <td className="px-5 py-3">
                         <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${statusColor(b.status)}`}>{b.status}</span>
+                      </td>
+                      <td className="px-5 py-3">
+                        {b.status === "pending" && (
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              onClick={() => handleBookingStatusUpdate(b.id, "confirmed")}
+                              disabled={bookingActionId === b.id}
+                              className="h-7 text-xs bg-green-600 hover:bg-green-700 text-white gap-1"
+                            >
+                              {bookingActionId === b.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+                              Confirm
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={() => handleBookingStatusUpdate(b.id, "cancelled")}
+                              disabled={bookingActionId === b.id}
+                              className="h-7 text-xs bg-red-700 hover:bg-red-800 text-white gap-1"
+                            >
+                              {bookingActionId === b.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <XCircle className="w-3 h-3" />}
+                              Cancel
+                            </Button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -247,9 +309,20 @@ export default function AdminDashboard() {
             <h3 className="font-semibold text-white flex items-center gap-2">
               <IndianRupee className="w-4 h-4 text-amber-400" /> Earnings & Settlements
             </h3>
-            <Button size="sm" variant="ghost" onClick={fetchEarnings} className="text-gray-400 hover:text-white gap-1.5">
-              <RefreshCw className="w-3.5 h-3.5" /> Refresh
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                onClick={handleExportCsv}
+                disabled={exportingCsv}
+                className="h-8 text-xs bg-teal-600 hover:bg-teal-700 text-white gap-1.5"
+              >
+                {exportingCsv ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                Export CSV
+              </Button>
+              <Button size="sm" variant="ghost" onClick={fetchEarnings} className="text-gray-400 hover:text-white gap-1.5">
+                <RefreshCw className="w-3.5 h-3.5" /> Refresh
+              </Button>
+            </div>
           </div>
           {loadingEarnings ? (
             <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 text-amber-400 animate-spin" /></div>

@@ -11,10 +11,11 @@ import {
 import {
   TrendingUp, IndianRupee, Clock, CalendarDays, Users, CheckCircle2,
   Loader2, Pencil, ChevronRight, BarChart3, Wallet, CircleDollarSign,
-  AlertCircle, Clock3, Plus, Trash2,
+  AlertCircle, Clock3, Plus, Trash2, Upload, ImageIcon,
 } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { AuthUser } from "@/lib/auth";
+import { getAuthBackend } from "@/lib/authClient";
 import { t, LangCode } from "@/lib/i18n";
 
 interface Props {
@@ -54,6 +55,8 @@ export default function DoctorDashboard({ user, lang }: Props) {
   const [editAvail, setEditAvail] = useState("");
   const [editBio, setEditBio] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   const [availabilitySlots, setAvailabilitySlots] = useState<AvailabilitySlot[]>([]);
   const [loadingAvailability, setLoadingAvailability] = useState(false);
@@ -67,6 +70,7 @@ export default function DoctorDashboard({ user, lang }: Props) {
         setEditFee(String(p.consultationFee));
         setEditAvail(p.availability);
         setEditBio(p.bio);
+        setPreviewImageUrl(p.profileImageUrl || null);
       })
       .catch(() => setProfileError(true))
       .finally(() => setLoadingProfile(false));
@@ -92,6 +96,31 @@ export default function DoctorDashboard({ user, lang }: Props) {
       .catch(console.error)
       .finally(() => setLoadingAvailability(false));
   }, [professional]);
+
+  const handleImageUpload = async (file: File) => {
+    if (!professional) return;
+    setUploadingImage(true);
+    try {
+      const authBe = getAuthBackend();
+      const { uploadUrl, publicUrl } = await authBe.healthcare.getProfileImageUploadUrl({
+        id: professional.id,
+        contentType: file.type,
+      });
+      await fetch(uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+      const updated = await authBe.healthcare.updateProfessional({
+        id: professional.id,
+        profileImageUrl: publicUrl,
+      });
+      setProfessional(updated);
+      setPreviewImageUrl(publicUrl);
+      toast({ title: "Profile image updated!" });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to upload image.", variant: "destructive" });
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   const handleSaveProfile = async () => {
     if (!professional) return;
@@ -126,8 +155,7 @@ export default function DoctorDashboard({ user, lang }: Props) {
     if (!professional) return;
     setSavingAvailability(true);
     try {
-      const token = (await import("@/lib/auth")).getToken();
-      const resp = await backend.with({ requestInit: { headers: { Authorization: `Bearer ${token ?? ""}` } } }).healthcare.putAvailability({
+        const resp = await getAuthBackend().healthcare.putAvailability({
         id: professional.id,
         slots: availabilitySlots.map((s) => ({
           dayOfWeek: s.dayOfWeek,
@@ -441,6 +469,38 @@ export default function DoctorDashboard({ user, lang }: Props) {
               <h3 className="font-semibold text-white flex items-center gap-2">
                 <Pencil className="w-4 h-4 text-teal-400" /> {t("dashboard.editProfile", lang)}
               </h3>
+
+              <div>
+                <label className="text-xs text-gray-400 mb-2 block">Profile Image</label>
+                <div className="flex items-center gap-4">
+                  <div className="w-20 h-20 rounded-xl overflow-hidden bg-gray-800 border border-gray-700 flex items-center justify-center flex-shrink-0">
+                    {previewImageUrl ? (
+                      <img src={previewImageUrl} alt="Profile" className="w-full h-full object-cover" />
+                    ) : (
+                      <ImageIcon className="w-8 h-8 text-gray-600" />
+                    )}
+                  </div>
+                  <div>
+                    <label className="cursor-pointer">
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleImageUpload(file);
+                        }}
+                        disabled={uploadingImage}
+                      />
+                      <div className="flex items-center gap-2 px-3 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg text-sm text-gray-300 transition-colors cursor-pointer">
+                        {uploadingImage ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                        {uploadingImage ? "Uploading..." : "Upload Photo"}
+                      </div>
+                    </label>
+                    <p className="text-xs text-gray-500 mt-1.5">JPG, PNG, or WebP · Max 5MB</p>
+                  </div>
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>

@@ -1,4 +1,5 @@
 import { api, APIError } from "encore.dev/api";
+import { getAuthData } from "~encore/auth";
 import { db } from "../db";
 import { Booking, BookingRow, BookingStatus, rowToBooking, VALID_STATUSES } from "./types";
 import { bookingEventsTopic, BookingEventType } from "../notifications/topics";
@@ -9,11 +10,35 @@ interface UpdateStatusParams {
 }
 
 export const updateBookingStatus = api<UpdateStatusParams, Booking>(
-  { expose: true, method: "PATCH", path: "/bookings/:id/status" },
+  { expose: true, auth: true, method: "PATCH", path: "/bookings/:id/status" },
   async ({ id, status }) => {
     if (status === "pending") throw APIError.invalidArgument("status must be 'confirmed' or 'cancelled'");
     if (!(VALID_STATUSES as string[]).includes(status))
       throw APIError.invalidArgument(`status must be one of: ${VALID_STATUSES.join(", ")}`);
+
+    const authData = getAuthData()!;
+
+    const existing = await db.queryRow<BookingRow & { professional_user_id: string | null }>`
+      SELECT b.*, p.user_id AS professional_user_id
+      FROM bookings b
+      LEFT JOIN professionals p ON b.professional_id = p.id
+      WHERE b.id = ${id}
+    `;
+    if (!existing) throw APIError.notFound(`Booking "${id}" not found`);
+
+    const isAdmin = authData.role === "admin";
+    const isLinkedProfessional = existing.professional_user_id === authData.userID;
+    const isPatientOwner = existing.contact_email.toLowerCase() === authData.email.toLowerCase();
+
+    if (!isAdmin && !isLinkedProfessional && !isPatientOwner) {
+      throw APIError.permissionDenied("you are not authorized to update this booking's status");
+    }
+
+    if (!isAdmin && !isLinkedProfessional && isPatientOwner) {
+      if (status !== "cancelled") {
+        throw APIError.permissionDenied("patients can only cancel their own bookings");
+      }
+    }
 
     const row = await db.queryRow<BookingRow>`
       UPDATE bookings SET status = ${status} WHERE id = ${id} RETURNING *

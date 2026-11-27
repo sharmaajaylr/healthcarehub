@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import { db } from "../db";
 import { validateEmail } from "../lib/validators";
 import { User, UserRow, rowToUser, VALID_ROLES, UserRole } from "./types";
+import { createSession } from "./session";
 
 interface RegisterParams {
   email: string;
@@ -39,12 +40,7 @@ export const register = api<RegisterParams, { user: User; token: string }>(
       `;
     }
 
-    const token = `tok-${Date.now()}-${Math.random().toString(36).slice(2, 16)}`;
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-    await db.exec`
-      INSERT INTO sessions (token, user_id, expires_at) VALUES (${token}, ${userId}, ${expiresAt})
-    `;
-
+    const token = await createSession(userId);
     return { user: rowToUser(userRow!), token };
   }
 );

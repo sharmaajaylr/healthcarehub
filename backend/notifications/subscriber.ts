@@ -1,18 +1,28 @@
 import { Subscription } from "encore.dev/pubsub";
+import { secret } from "encore.dev/config";
 import { bookingEventsTopic, BookingEvent } from "./topics";
 import log from "encore.dev/log";
+import { Resend } from "resend";
+
+const resendApiKey = secret("ResendApiKey");
 
 new Subscription(bookingEventsTopic, "send-booking-notification", {
   handler: async (event: BookingEvent) => {
     const subject = getSubject(event);
     const body = getBody(event);
-    log.info("booking notification", {
-      to: event.contactEmail,
-      subject,
-      body,
-      bookingId: event.bookingId,
-      eventType: event.eventType,
-    });
+
+    try {
+      const resend = new Resend(resendApiKey());
+      await resend.emails.send({
+        from: "HealthCare Hub <notifications@healthcarehub.in>",
+        to: event.contactEmail,
+        subject,
+        text: body,
+      });
+      log.info("booking email sent", { to: event.contactEmail, bookingId: event.bookingId, eventType: event.eventType });
+    } catch (err) {
+      log.error("failed to send booking email", { error: String(err), to: event.contactEmail, bookingId: event.bookingId });
+    }
   },
 });
 

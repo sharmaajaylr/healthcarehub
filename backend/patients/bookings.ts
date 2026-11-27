@@ -2,7 +2,7 @@ import { api, APIError } from "encore.dev/api";
 import { getAuthData } from "~encore/auth";
 import { db } from "../db";
 import { Booking, BookingRow, rowToBooking } from "../bookings/types";
-import { bookingEventsTopic, BookingEventType } from "../notifications/topics";
+import { bookingEventsTopic } from "../notifications/topics";
 
 interface PatientBookingsResponse {
   bookings: Booking[];
@@ -10,6 +10,11 @@ interface PatientBookingsResponse {
 
 interface CancelBookingParams {
   id: string;
+}
+
+interface RescheduleBookingParams {
+  id: string;
+  requestedAt: string;
 }
 
 export const getMyBookings = api<void, PatientBookingsResponse>(
@@ -54,5 +59,37 @@ export const cancelMyBooking = api<CancelBookingParams, Booking>(
     });
 
     return booking;
+  }
+);
+
+export const rescheduleMyBooking = api<RescheduleBookingParams, Booking>(
+  { expose: true, auth: true, method: "PATCH", path: "/patients/bookings/:id/reschedule" },
+  async ({ id, requestedAt }) => {
+    const authData = getAuthData()!;
+
+    const newTime = new Date(requestedAt);
+    if (isNaN(newTime.getTime())) throw APIError.invalidArgument("requestedAt must be a valid ISO date string");
+    if (newTime.getTime() <= Date.now()) throw APIError.invalidArgument("requestedAt must be in the future");
+
+    const existing = await db.queryRow<BookingRow>`SELECT * FROM bookings WHERE id = ${id}`;
+    if (!existing) throw APIError.notFound("booking not found");
+    if (existing.contact_email.toLowerCase() !== authData.email.toLowerCase())
+      throw APIError.permissionDenied("you can only reschedule your own bookings");
+    if (existing.status !== "pending")
+      throw APIError.failedPrecondition("only pending bookings can be rescheduled");
+
+    const availRow = await db.queryRow<{ id: string }>`
+      SELECT id FROM doctor_availability
+      WHERE professional_id = ${existing.professional_id}
+        AND day_of_week = EXTRACT(DOW FROM ${newTime}::timestamptz)::int
+        AND start_time <= TO_CHAR(${newTime}::timestamptz AT TIME ZONE 'UTC', 'HH24:MI')
+        AND end_time > TO_CHAR(${newTime}::timestamptz AT TIME ZONE 'UTC', 'HH24:MI')
+    `;
+    if (!availRow) throw APIError.failedPrecondition("the professional has no availability slot at the requested time");
+
+    const row = await db.queryRow<BookingRow>`
+      UPDATE bookings SET requested_at = ${newTime} WHERE id = ${id} RETURNING *
+    `;
+    return rowToBooking(row!);
   }
 );

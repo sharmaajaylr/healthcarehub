@@ -9,7 +9,8 @@
   },
   "dependencies": {
     "bcrypt": "^5.1.1",
-    "encore.dev": "^1.57.11"
+    "encore.dev": "^1.57.11",
+    "resend": "^4.4.1"
   },
   "devDependencies": {
     "typescript": "^5.8.3",

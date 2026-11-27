@@ -7,18 +7,19 @@ import AddProfessionalForm from "./components/AddProfessionalForm";
 import Footer from "./components/Footer";
 import AuthModal from "./components/AuthModal";
 import DoctorDashboard from "./components/DoctorDashboard";
+import BookingLookup from "./components/BookingLookup";
 import LanguageSwitcher from "./components/LanguageSwitcher";
 import { Toaster } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import {
   Stethoscope, Plus, Users, LogIn, LogOut, LayoutDashboard,
-  UserCircle2, ChevronDown, Globe,
+  UserCircle2, ChevronDown, CalendarDays,
 } from "lucide-react";
 import { detectLanguage, LangCode, t } from "@/lib/i18n";
 import { getSavedUser, clearSession, AuthUser, getToken } from "@/lib/auth";
 import backend from "~backend/client";
 
-type View = "directory" | "add" | "dashboard";
+type View = "directory" | "add" | "dashboard" | "bookings";
 
 export default function App() {
   const [lang, setLang] = useState<LangCode>(detectLanguage);
@@ -124,6 +125,16 @@ export default function App() {
                 {t("nav.directory", lang)}
               </Button>
 
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setView("bookings")}
+                className={`gap-2 hidden sm:flex ${view === "bookings" ? "text-purple-400 bg-purple-500/10" : "text-gray-400 hover:text-white"}`}
+              >
+                <CalendarDays className="w-4 h-4" />
+                My Bookings
+              </Button>
+
               {user?.role === "doctor" && (
                 <Button
                   variant="ghost"
@@ -185,6 +196,12 @@ export default function App() {
                           <LayoutDashboard className="w-4 h-4" /> {t("nav.dashboard", lang)}
                         </button>
                       )}
+                      <button
+                        onClick={() => { setView("bookings"); setUserMenuOpen(false); }}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-purple-500/10 hover:text-purple-300 transition-colors"
+                      >
+                        <CalendarDays className="w-4 h-4" /> My Bookings
+                      </button>
                       <button
                         onClick={() => { setView("directory"); setUserMenuOpen(false); }}
                         className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-gray-800 transition-colors"
@@ -264,6 +281,10 @@ export default function App() {
             <DoctorDashboard user={user} lang={lang} />
             <Footer lang={lang} />
           </>
+        )}
+
+        {view === "bookings" && (
+          <BookingLookup onBack={() => setView("directory")} />
         )}
       </main>
 

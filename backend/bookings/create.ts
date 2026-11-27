@@ -21,13 +21,14 @@ export const createBooking = api<CreateBookingParams, Booking>(
 
     const requestedAt = new Date(params.requestedAt);
     if (isNaN(requestedAt.getTime())) throw APIError.invalidArgument("requestedAt must be a valid ISO date string");
+    if (requestedAt.getTime() <= Date.now()) throw APIError.invalidArgument("requestedAt must be a future date and time");
 
     const professional = await db.queryRow<{ id: string; consultation_fee: number }>`
       SELECT id, consultation_fee FROM professionals WHERE id = ${params.professionalId}
     `;
     if (!professional) throw APIError.notFound(`Professional "${params.professionalId}" not found`);
 
-    const id = `bk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const id = crypto.randomUUID();
 
     const row = await db.queryRow<BookingRow>`
       INSERT INTO bookings (id, professional_id, patient_name, contact_email, consultation_mode, requested_at, status)
@@ -39,7 +40,7 @@ export const createBooking = api<CreateBookingParams, Booking>(
     if (gross > 0) {
       const platformPct = 0.30;
       const doctorPct = 0.70;
-      const earningId = `earn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const earningId = crypto.randomUUID();
       await db.exec`
         INSERT INTO doctor_earnings (id, professional_id, booking_id, gross_amount, platform_fee, doctor_payout)
         VALUES (

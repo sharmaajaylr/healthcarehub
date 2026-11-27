@@ -12,7 +12,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, SlidersHorizontal, Users, X, ChevronLeft, ChevronRight, Tag, MapPin, ArrowUpDown } from "lucide-react";
+import {
+  Search, SlidersHorizontal, Users, X, ChevronLeft, ChevronRight,
+  Tag, MapPin, ArrowUpDown, Video, Building2, Globe, IndianRupee,
+} from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { t, LangCode } from "@/lib/i18n";
 
@@ -48,6 +51,7 @@ const SORT_OPTIONS = [
 const PAGE_SIZE = 6;
 
 type AvailabilityFilter = "all" | "available" | "busy" | "unavailable";
+type ModeFilter = "all" | "online" | "in-clinic";
 
 interface Props {
   externalSearch?: string;
@@ -69,6 +73,13 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
   const [cities, setCities] = useState<string[]>([]);
   const [page, setPage] = useState(0);
   const [selectedProfessional, setSelectedProfessional] = useState<Professional | null>(null);
+
+  const [minFee, setMinFee] = useState("");
+  const [maxFee, setMaxFee] = useState("");
+  const [consultationMode, setConsultationMode] = useState<ModeFilter>("all");
+  const [language, setLanguage] = useState("all");
+  const [availableLanguages, setAvailableLanguages] = useState<string[]>([]);
+
   const { toast } = useToast();
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -76,6 +87,10 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
   useEffect(() => {
     backend.healthcare.getLocations().then((resp) => {
       setCities(resp.locations);
+    }).catch(console.error);
+
+    backend.healthcare.getLanguages().then((resp) => {
+      setAvailableLanguages(resp.languages);
     }).catch(console.error);
   }, []);
 
@@ -106,6 +121,10 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
         sortBy?: string;
         limit?: number;
         offset?: number;
+        minFee?: number;
+        maxFee?: number;
+        consultationMode?: string;
+        language?: string;
       } = {
         limit: PAGE_SIZE,
         offset: page * PAGE_SIZE,
@@ -116,6 +135,10 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
       if (selectedTag) params.tag = selectedTag;
       if (sortBy !== "default") params.sortBy = sortBy;
       if (selectedCity !== "all") params.location = selectedCity;
+      if (minFee.trim()) params.minFee = Number(minFee);
+      if (maxFee.trim()) params.maxFee = Number(maxFee);
+      if (consultationMode !== "all") params.consultationMode = consultationMode;
+      if (language !== "all") params.language = language;
 
       const resp = await backend.healthcare.listProfessionals(params);
       setProfessionals(resp.professionals);
@@ -126,7 +149,7 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
     } finally {
       setLoading(false);
     }
-  }, [specialty, searchTerm, availability, selectedTag, sortBy, selectedCity, page, toast]);
+  }, [specialty, searchTerm, availability, selectedTag, sortBy, selectedCity, page, minFee, maxFee, consultationMode, language, toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => fetchProfessionals(), 300);
@@ -152,7 +175,9 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
     setSelectedProfessional(updated);
   };
 
-  const hasActiveFilters = searchTerm || specialty !== "All Specialties" || availability !== "all" || selectedTag || sortBy !== "default" || selectedCity !== "all";
+  const hasActiveFilters = searchTerm || specialty !== "All Specialties" || availability !== "all"
+    || selectedTag || sortBy !== "default" || selectedCity !== "all"
+    || minFee || maxFee || consultationMode !== "all" || language !== "all";
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -191,7 +216,7 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
         })}
       </div>
 
-      {/* Filters row */}
+      {/* Filters row 1: search + specialty + availability */}
       <div className="flex flex-col sm:flex-row gap-3 mb-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -245,6 +270,10 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
               setSelectedTag("");
               setSortBy("default");
               setSelectedCity("all");
+              setMinFee("");
+              setMaxFee("");
+              setConsultationMode("all");
+              setLanguage("all");
               setPage(0);
             }}
             className="text-gray-400 hover:text-white gap-1.5"
@@ -254,12 +283,12 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
         )}
       </div>
 
-      {/* Second filter row: city + sort */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-4">
+      {/* Filters row 2: city + sort + consultation mode + language */}
+      <div className="flex flex-wrap gap-3 mb-3">
         <div className="flex items-center gap-2">
           <MapPin className="w-4 h-4 text-gray-400 flex-shrink-0" />
           <Select value={selectedCity} onValueChange={(v) => { setSelectedCity(v); resetPage(); }}>
-            <SelectTrigger className="w-52 bg-gray-900 border-gray-700 text-white">
+            <SelectTrigger className="w-44 bg-gray-900 border-gray-700 text-white">
               <SelectValue placeholder="All Cities" />
             </SelectTrigger>
             <SelectContent className="bg-gray-900 border-gray-700">
@@ -275,7 +304,7 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
         <div className="flex items-center gap-2">
           <ArrowUpDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
           <Select value={sortBy} onValueChange={(v) => { setSortBy(v); resetPage(); }}>
-            <SelectTrigger className="w-48 bg-gray-900 border-gray-700 text-white">
+            <SelectTrigger className="w-44 bg-gray-900 border-gray-700 text-white">
               <SelectValue placeholder="Sort by" />
             </SelectTrigger>
             <SelectContent className="bg-gray-900 border-gray-700">
@@ -286,6 +315,64 @@ export default function ProfessionalsDirectory({ externalSearch, externalSpecial
               ))}
             </SelectContent>
           </Select>
+        </div>
+        <div className="flex items-center gap-2">
+          <Video className="w-4 h-4 text-gray-400 flex-shrink-0" />
+          <Select value={consultationMode} onValueChange={(v) => { setConsultationMode(v as ModeFilter); resetPage(); }}>
+            <SelectTrigger className="w-40 bg-gray-900 border-gray-700 text-white">
+              <SelectValue placeholder="All Modes" />
+            </SelectTrigger>
+            <SelectContent className="bg-gray-900 border-gray-700">
+              <SelectItem value="all" className="text-gray-200 focus:bg-teal-500/20">All Modes</SelectItem>
+              <SelectItem value="online" className="text-blue-300 focus:bg-blue-500/20">
+                <span className="flex items-center gap-2"><Video className="w-3.5 h-3.5" /> Online</span>
+              </SelectItem>
+              <SelectItem value="in-clinic" className="text-purple-300 focus:bg-purple-500/20">
+                <span className="flex items-center gap-2"><Building2 className="w-3.5 h-3.5" /> In-Clinic</span>
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {availableLanguages.length > 0 && (
+          <div className="flex items-center gap-2">
+            <Globe className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            <Select value={language} onValueChange={(v) => { setLanguage(v); resetPage(); }}>
+              <SelectTrigger className="w-40 bg-gray-900 border-gray-700 text-white">
+                <SelectValue placeholder="All Languages" />
+              </SelectTrigger>
+              <SelectContent className="bg-gray-900 border-gray-700">
+                <SelectItem value="all" className="text-gray-200 focus:bg-teal-500/20">All Languages</SelectItem>
+                {availableLanguages.map((l) => (
+                  <SelectItem key={l} value={l} className="text-gray-200 focus:bg-teal-500/20">{l}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
+
+      {/* Fee range filter */}
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <IndianRupee className="w-4 h-4 text-gray-400 flex-shrink-0" />
+        <div className="flex items-center gap-2">
+          <label className="text-xs text-gray-400 whitespace-nowrap">Fee range:</label>
+          <Input
+            type="number"
+            min={0}
+            placeholder="Min"
+            value={minFee}
+            onChange={(e) => { setMinFee(e.target.value); resetPage(); }}
+            className="w-24 bg-gray-900 border-gray-700 text-white text-sm placeholder:text-gray-600"
+          />
+          <span className="text-gray-500 text-sm">—</span>
+          <Input
+            type="number"
+            min={0}
+            placeholder="Max"
+            value={maxFee}
+            onChange={(e) => { setMaxFee(e.target.value); resetPage(); }}
+            className="w-24 bg-gray-900 border-gray-700 text-white text-sm placeholder:text-gray-600"
+          />
         </div>
       </div>
 

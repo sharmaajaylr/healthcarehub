@@ -1,4 +1,5 @@
 import type { Professional } from "~backend/healthcare/types";
+import type { Booking } from "~backend/bookings/types";
 import {
   Dialog,
   DialogContent,
@@ -19,13 +20,13 @@ import {
 import {
   MapPin, Phone, Mail, Clock, Globe, Star, CheckCircle2, Trash2,
   Video, Building2, IndianRupee, CalendarDays, ThumbsUp, Pencil, X, Loader2,
-  MessageSquare, Send,
+  MessageSquare, Send, History, Search,
 } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { getInitials, getAvatarColor } from "@/lib/professionalUtils";
 import backend from "~backend/client";
 import { useToast } from "@/components/ui/use-toast";
-import type { Review } from "~backend/healthcare/createReview";
+import type { Review } from "~backend/healthcare/reviewTypes";
 
 interface Props {
   professional: Professional;
@@ -51,6 +52,14 @@ interface BookingForm {
   patientName: string;
   contactEmail: string;
   requestedAt: string;
+}
+
+function statusBadgeClass(status: string): string {
+  switch (status) {
+    case "confirmed": return "bg-green-500/15 text-green-400 border border-green-500/25";
+    case "cancelled": return "bg-red-500/15 text-red-400 border border-red-500/25";
+    default: return "bg-amber-500/15 text-amber-400 border border-amber-500/25";
+  }
 }
 
 export default function ProfessionalModal({ professional: p, onClose, onDelete, onUpdated }: Props) {
@@ -80,6 +89,12 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [reviewForm, setReviewForm] = useState({ reviewerName: "", rating: "5", comment: "" });
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
+
+  const [historyEmail, setHistoryEmail] = useState("");
+  const [historyBookings, setHistoryBookings] = useState<Booking[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historySearched, setHistorySearched] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
 
   const { toast } = useToast();
 
@@ -200,6 +215,41 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
       toast({ title: "Error", description: msg, variant: "destructive" });
     } finally {
       setReviewSubmitting(false);
+    }
+  };
+
+  const handleLookupHistory = async () => {
+    if (!historyEmail.trim()) {
+      toast({ title: "Error", description: "Please enter your email.", variant: "destructive" });
+      return;
+    }
+    setHistoryLoading(true);
+    try {
+      const resp = await backend.bookings.listBookings({ contactEmail: historyEmail.trim() });
+      const filtered = resp.bookings.filter((b) => b.professionalId === p.id);
+      setHistoryBookings(filtered);
+      setHistorySearched(true);
+    } catch (err: unknown) {
+      console.error(err);
+      const msg = err instanceof Error ? err.message : "Failed to load bookings.";
+      toast({ title: "Error", description: msg, variant: "destructive" });
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleUpdateStatus = async (bookingId: string, status: "confirmed" | "cancelled") => {
+    setUpdatingStatus(bookingId);
+    try {
+      const updated = await backend.bookings.updateBookingStatus({ id: bookingId, status });
+      setHistoryBookings((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+      toast({ title: "Status Updated", description: `Booking marked as ${status}.` });
+    } catch (err: unknown) {
+      console.error(err);
+      const msg = err instanceof Error ? err.message : "Failed to update status.";
+      toast({ title: "Error", description: msg, variant: "destructive" });
+    } finally {
+      setUpdatingStatus(null);
     }
   };
 
@@ -431,6 +481,76 @@ export default function ProfessionalModal({ professional: p, onClose, onDelete, 
                 <p className="text-green-400 font-semibold">Appointment Requested!</p>
                 <p className="text-gray-400 text-xs text-center">We'll confirm your booking at {bookingForm.contactEmail}.</p>
               </div>
+            )}
+          </div>
+
+          {/* Booking History */}
+          <div className="bg-gray-800/60 border border-gray-700 rounded-2xl p-4">
+            <h4 className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
+              <History className="w-4 h-4 text-purple-400" />
+              My Booking History
+            </h4>
+            <div className="flex gap-2 mb-3">
+              <Input
+                type="email"
+                placeholder="Enter your email to view bookings"
+                value={historyEmail}
+                onChange={(e) => setHistoryEmail(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleLookupHistory()}
+                className="bg-gray-900 border-gray-700 text-white text-sm placeholder:text-gray-600 flex-1"
+              />
+              <Button
+                onClick={handleLookupHistory}
+                disabled={historyLoading}
+                size="sm"
+                className="bg-purple-600 hover:bg-purple-700 text-white flex items-center gap-1.5"
+              >
+                {historyLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                Look Up
+              </Button>
+            </div>
+            {historySearched && (
+              historyBookings.length === 0 ? (
+                <p className="text-gray-500 text-sm text-center py-3">No bookings found for this email with this provider.</p>
+              ) : (
+                <div className="space-y-2">
+                  {historyBookings.map((b) => (
+                    <div key={b.id} className="bg-gray-900/60 border border-gray-700/50 rounded-xl p-3">
+                      <div className="flex items-start justify-between gap-2 mb-1">
+                        <div>
+                          <p className="text-white text-sm font-medium">{b.patientName}</p>
+                          <p className="text-gray-400 text-xs mt-0.5">
+                            {new Date(b.requestedAt).toLocaleString()} · {b.consultationMode}
+                          </p>
+                        </div>
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(b.status)}`}>
+                          {b.status}
+                        </span>
+                      </div>
+                      {b.status === "pending" && (
+                        <div className="flex gap-2 mt-2">
+                          <Button
+                            size="sm"
+                            onClick={() => handleUpdateStatus(b.id, "confirmed")}
+                            disabled={updatingStatus === b.id}
+                            className="h-6 text-xs bg-green-600 hover:bg-green-700 text-white"
+                          >
+                            {updatingStatus === b.id ? <Loader2 className="w-3 h-3 animate-spin" /> : "Confirm"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => handleUpdateStatus(b.id, "cancelled")}
+                            disabled={updatingStatus === b.id}
+                            className="h-6 text-xs bg-red-600 hover:bg-red-700 text-white"
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )
             )}
           </div>
 

@@ -67,72 +67,93 @@ export const listProfessionals = api<ListProfessionalsParams, ListProfessionalsR
 
     const likeTerm = hasFts ? `%${searchTerm}%` : null;
 
-    const rows = await db.rawQueryAll<ProfessionalRow>(
-      `WITH tsq_cte AS (
-        SELECT ${tsQuery ? `to_tsquery('english', $12)` : "NULL::tsquery"} AS tsq
-      ),
-      filtered AS (
-        SELECT p.*, tsq_cte.tsq FROM professionals p, tsq_cte
-        WHERE
-          ($1::text IS NULL OR LOWER(specialty) = LOWER($1::text))
-          AND ($2::text IS NULL OR LOWER(location) LIKE LOWER($2::text))
-          AND ($3::text IS NULL OR (
-            (p.search_vector IS NOT NULL AND p.search_vector @@ tsq_cte.tsq)
-            OR LOWER(name) LIKE LOWER($3::text)
-          ))
-          AND ($4::text IS NULL OR LOWER(availability) = LOWER($4::text))
-          AND ($5::text IS NULL OR LOWER(tags) LIKE LOWER($5::text))
-          AND ($8::numeric IS NULL OR consultation_fee >= $8::numeric)
-          AND ($9::numeric IS NULL OR consultation_fee <= $9::numeric)
-          AND ($10::text IS NULL OR consultation_modes::jsonb @> to_jsonb($10::text))
-          AND ($11::text IS NULL OR languages::jsonb @> to_jsonb($11::text))
-      )
-      SELECT * FROM filtered
-      ORDER BY ${orderClause}
-      LIMIT $6 OFFSET $7`,
-      specialty,
-      location,
-      likeTerm,
-      availability,
-      tag,
-      limit,
-      offset,
-      minFee,
-      maxFee,
-      consultationMode,
-      language,
-      tsQuery
-    );
+    const selectCols = `p.id, p.name, p.title, p.specialty, p.bio, p.location, p.email, p.phone,
+               p.years_of_experience, p.languages, p.availability, p.profile_image_url,
+               p.tags, p.created_at, p.rating, p.review_count, p.consultation_fee,
+               p.consultation_modes, p.is_featured, p.user_id`;
 
-    const countRows = await db.rawQueryAll<{ count: string }>(
-      `WITH tsq_cte AS (
-        SELECT ${tsQuery ? `to_tsquery('english', $10)` : "NULL::tsquery"} AS tsq
-      )
-      SELECT COUNT(*) as count FROM professionals p, tsq_cte
-      WHERE
-        ($1::text IS NULL OR LOWER(specialty) = LOWER($1::text))
-        AND ($2::text IS NULL OR LOWER(location) LIKE LOWER($2::text))
-        AND ($3::text IS NULL OR (
-          (p.search_vector IS NOT NULL AND p.search_vector @@ tsq_cte.tsq)
-          OR LOWER(name) LIKE LOWER($3::text)
-        ))
-        AND ($4::text IS NULL OR LOWER(availability) = LOWER($4::text))
-        AND ($5::text IS NULL OR LOWER(tags) LIKE LOWER($5::text))
-        AND ($6::numeric IS NULL OR consultation_fee >= $6::numeric)
-        AND ($7::numeric IS NULL OR consultation_fee <= $7::numeric)
-        AND ($8::text IS NULL OR consultation_modes::jsonb @> to_jsonb($8::text))
-        AND ($9::text IS NULL OR languages::jsonb @> to_jsonb($9::text))`,
-      specialty,
-      location,
-      likeTerm,
-      availability,
-      tag,
-      minFee,
-      maxFee,
-      consultationMode,
-      language,
-      tsQuery
-    );
+    const rows = hasFts
+      ? await db.rawQueryAll<ProfessionalRow>(
+          `WITH tsq_cte AS (
+            SELECT to_tsquery('english', $12) AS tsq
+          ),
+          filtered AS (
+            SELECT ${selectCols},
+                   tsq_cte.tsq FROM professionals p, tsq_cte
+            WHERE
+              ($1::text IS NULL OR LOWER(specialty) = LOWER($1::text))
+              AND ($2::text IS NULL OR LOWER(location) LIKE LOWER($2::text))
+              AND ($3::text IS NULL OR (
+                (p.search_vector IS NOT NULL AND p.search_vector @@ tsq_cte.tsq)
+                OR LOWER(name) LIKE LOWER($3::text)
+              ))
+              AND ($4::text IS NULL OR LOWER(availability) = LOWER($4::text))
+              AND ($5::text IS NULL OR LOWER(tags) LIKE LOWER($5::text))
+              AND ($8::numeric IS NULL OR consultation_fee >= $8::numeric)
+              AND ($9::numeric IS NULL OR consultation_fee <= $9::numeric)
+              AND ($10::text IS NULL OR consultation_modes::jsonb @> to_jsonb($10::text))
+              AND ($11::text IS NULL OR languages::jsonb @> to_jsonb($11::text))
+          )
+          SELECT * FROM filtered
+          ORDER BY ${orderClause}
+          LIMIT $6 OFFSET $7`,
+          specialty, location, likeTerm, availability, tag, limit, offset,
+          minFee, maxFee, consultationMode, language, tsQuery
+        )
+      : await db.rawQueryAll<ProfessionalRow>(
+          `SELECT ${selectCols}
+           FROM professionals p
+           WHERE
+             ($1::text IS NULL OR LOWER(specialty) = LOWER($1::text))
+             AND ($2::text IS NULL OR LOWER(location) LIKE LOWER($2::text))
+             AND ($3::text IS NULL OR LOWER(availability) = LOWER($3::text))
+             AND ($4::text IS NULL OR LOWER(tags) LIKE LOWER($4::text))
+             AND ($7::numeric IS NULL OR consultation_fee >= $7::numeric)
+             AND ($8::numeric IS NULL OR consultation_fee <= $8::numeric)
+             AND ($9::text IS NULL OR consultation_modes::jsonb @> to_jsonb($9::text))
+             AND ($10::text IS NULL OR languages::jsonb @> to_jsonb($10::text))
+           ORDER BY ${orderClause}
+           LIMIT $5 OFFSET $6`,
+          specialty, location, availability, tag, limit, offset,
+          minFee, maxFee, consultationMode, language
+        );
+
+    const countRows = hasFts
+      ? await db.rawQueryAll<{ count: string }>(
+          `WITH tsq_cte AS (
+            SELECT to_tsquery('english', $10) AS tsq
+          )
+          SELECT COUNT(*) as count FROM professionals p, tsq_cte
+          WHERE
+            ($1::text IS NULL OR LOWER(specialty) = LOWER($1::text))
+            AND ($2::text IS NULL OR LOWER(location) LIKE LOWER($2::text))
+            AND ($3::text IS NULL OR (
+              (p.search_vector IS NOT NULL AND p.search_vector @@ tsq_cte.tsq)
+              OR LOWER(name) LIKE LOWER($3::text)
+            ))
+            AND ($4::text IS NULL OR LOWER(availability) = LOWER($4::text))
+            AND ($5::text IS NULL OR LOWER(tags) LIKE LOWER($5::text))
+            AND ($6::numeric IS NULL OR consultation_fee >= $6::numeric)
+            AND ($7::numeric IS NULL OR consultation_fee <= $7::numeric)
+            AND ($8::text IS NULL OR consultation_modes::jsonb @> to_jsonb($8::text))
+            AND ($9::text IS NULL OR languages::jsonb @> to_jsonb($9::text))`,
+          specialty, location, likeTerm, availability, tag,
+          minFee, maxFee, consultationMode, language, tsQuery
+        )
+      : await db.rawQueryAll<{ count: string }>(
+          `SELECT COUNT(*) as count FROM professionals p
+          WHERE
+            ($1::text IS NULL OR LOWER(specialty) = LOWER($1::text))
+            AND ($2::text IS NULL OR LOWER(location) LIKE LOWER($2::text))
+            AND ($3::text IS NULL OR LOWER(availability) = LOWER($3::text))
+            AND ($4::text IS NULL OR LOWER(tags) LIKE LOWER($4::text))
+            AND ($5::numeric IS NULL OR consultation_fee >= $5::numeric)
+            AND ($6::numeric IS NULL OR consultation_fee <= $6::numeric)
+            AND ($7::text IS NULL OR consultation_modes::jsonb @> to_jsonb($7::text))
+            AND ($8::text IS NULL OR languages::jsonb @> to_jsonb($8::text))`,
+          specialty, location, availability, tag,
+          minFee, maxFee, consultationMode, language
+        );
 
     return {
       professionals: rows.map(rowToProfessional),

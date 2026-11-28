@@ -9,6 +9,11 @@ interface UpdateStatusParams {
   status: BookingStatus;
 }
 
+function generateMeetingUrl(bookingId: string): string {
+  const roomId = crypto.randomUUID();
+  return `https://meet.healthcarehub.in/room/${roomId}?booking=${bookingId}`;
+}
+
 export const updateBookingStatus = api<UpdateStatusParams, Booking>(
   { expose: true, auth: true, method: "PATCH", path: "/bookings/:id/status" },
   async ({ id, status }) => {
@@ -40,8 +45,13 @@ export const updateBookingStatus = api<UpdateStatusParams, Booking>(
       }
     }
 
+    let meetingUrl: string | null = existing.meeting_url ?? null;
+    if (status === "confirmed" && existing.consultation_mode === "online" && !meetingUrl) {
+      meetingUrl = generateMeetingUrl(id);
+    }
+
     const row = await db.queryRow<BookingRow>`
-      UPDATE bookings SET status = ${status} WHERE id = ${id} RETURNING *
+      UPDATE bookings SET status = ${status}, meeting_url = ${meetingUrl} WHERE id = ${id} RETURNING *
     `;
     if (!row) throw APIError.notFound(`Booking "${id}" not found`);
 
@@ -58,6 +68,7 @@ export const updateBookingStatus = api<UpdateStatusParams, Booking>(
       requestedAt: booking.requestedAt,
       status: booking.status,
       eventType,
+      meetingUrl: booking.meetingUrl,
     });
 
     return booking;

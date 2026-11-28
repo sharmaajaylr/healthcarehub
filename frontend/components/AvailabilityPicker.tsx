@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import backend from "~backend/client";
 import type { AvailabilitySlot } from "~backend/healthcare/availability";
+import type { TimeSlot } from "~backend/healthcare/slots";
 import { Loader2, ChevronLeft, ChevronRight, CalendarDays, RefreshCw, Phone, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -16,32 +17,6 @@ interface Props {
   contactPhone?: string;
 }
 
-function generateSlots(slots: AvailabilitySlot[], date: Date): string[] {
-  const dow = date.getDay();
-  const daySlots = slots.filter((s) => s.dayOfWeek === dow);
-  const times: string[] = [];
-  for (const s of daySlots) {
-    const [sh, sm] = s.startTime.split(":").map(Number);
-    const [eh, em] = s.endTime.split(":").map(Number);
-    const startMins = sh * 60 + sm;
-    const endMins = eh * 60 + em;
-    const dur = s.slotDurationMins;
-    for (let m = startMins; m + dur <= endMins; m += dur) {
-      const h = Math.floor(m / 60).toString().padStart(2, "0");
-      const min = (m % 60).toString().padStart(2, "0");
-      times.push(`${h}:${min}`);
-    }
-  }
-  return times;
-}
-
-function formatIso(date: Date, time: string): string {
-  const [h, m] = time.split(":").map(Number);
-  const d = new Date(date);
-  d.setHours(h, m, 0, 0);
-  return d.toISOString();
-}
-
 function getWeekDates(weekOffset: number): Date[] {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -54,22 +29,45 @@ function getWeekDates(weekOffset: number): Date[] {
   });
 }
 
+function formatDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = (date.getMonth() + 1).toString().padStart(2, "0");
+  const d = date.getDate().toString().padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 export default function AvailabilityPicker({ professionalId, onSelect, selected, initialDate, contactEmail, contactPhone }: Props) {
-  const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [scheduleSlots, setScheduleSlots] = useState<AvailabilitySlot[]>([]);
+  const [availableSlots, setAvailableSlots] = useState<TimeSlot[]>([]);
+  const [loadingSchedule, setLoadingSchedule] = useState(true);
+  const [loadingSlots, setLoadingSlots] = useState(false);
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDate, setSelectedDate] = useState<Date | null>(initialDate ?? null);
 
-  const fetchSlots = () => {
-    setLoading(true);
+  const fetchSchedule = () => {
+    setLoadingSchedule(true);
     backend.healthcare.getAvailability({ id: professionalId })
-      .then((resp) => setSlots(resp.slots))
+      .then((resp) => setScheduleSlots(resp.slots))
       .catch(console.error)
-      .finally(() => setLoading(false));
+      .finally(() => setLoadingSchedule(false));
   };
 
+  const fetchSlotsForDate = useCallback(async (date: Date) => {
+    setLoadingSlots(true);
+    setAvailableSlots([]);
+    try {
+      const dateKey = formatDateKey(date);
+      const resp = await backend.healthcare.getProfessionalSlots({ id: professionalId, date: dateKey });
+      setAvailableSlots(resp.slots);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingSlots(false);
+    }
+  }, [professionalId]);
+
   useEffect(() => {
-    fetchSlots();
+    fetchSchedule();
   }, [professionalId]);
 
   useEffect(() => {
@@ -84,14 +82,19 @@ export default function AvailabilityPicker({ professionalId, onSelect, selected,
     setWeekOffset(Math.max(0, diffWeeks));
   }, [initialDate]);
 
+  useEffect(() => {
+    if (selectedDate) {
+      fetchSlotsForDate(selectedDate);
+    }
+  }, [selectedDate, fetchSlotsForDate]);
+
   const weekDates = getWeekDates(weekOffset);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const availableDows = new Set(slots.map((s) => s.dayOfWeek));
-  const dateSlots = selectedDate ? generateSlots(slots, selectedDate) : [];
+  const availableDows = new Set(scheduleSlots.map((s) => s.dayOfWeek));
 
-  if (loading) {
+  if (loadingSchedule) {
     return (
       <div className="flex items-center justify-center py-6">
         <Loader2 className="w-5 h-5 animate-spin text-teal-400" />
@@ -99,7 +102,7 @@ export default function AvailabilityPicker({ professionalId, onSelect, selected,
     );
   }
 
-  if (slots.length === 0) {
+  if (scheduleSlots.length === 0) {
     return (
       <div className="bg-gray-800/40 border border-gray-700 rounded-xl p-4 text-center space-y-3">
         <p className="text-gray-400 text-sm font-medium">No availability schedule set</p>
@@ -129,7 +132,7 @@ export default function AvailabilityPicker({ professionalId, onSelect, selected,
         <Button
           size="sm"
           variant="ghost"
-          onClick={fetchSlots}
+          onClick={fetchSchedule}
           className="text-gray-400 hover:text-white gap-1.5 mx-auto text-xs"
         >
           <RefreshCw className="w-3.5 h-3.5" /> Refresh
@@ -144,7 +147,7 @@ export default function AvailabilityPicker({ professionalId, onSelect, selected,
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => { setWeekOffset((w) => w - 1); setSelectedDate(null); }}
+          onClick={() => { setWeekOffset((w) => w - 1); setSelectedDate(null); setAvailableSlots([]); }}
           disabled={weekOffset === 0}
           className="text-gray-400 hover:text-white p-1 disabled:opacity-30"
         >
@@ -157,7 +160,7 @@ export default function AvailabilityPicker({ professionalId, onSelect, selected,
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => { setWeekOffset((w) => w + 1); setSelectedDate(null); }}
+          onClick={() => { setWeekOffset((w) => w + 1); setSelectedDate(null); setAvailableSlots([]); }}
           className="text-gray-400 hover:text-white p-1"
         >
           <ChevronRight className="w-4 h-4" />
@@ -199,28 +202,27 @@ export default function AvailabilityPicker({ professionalId, onSelect, selected,
             <CalendarDays className="w-3.5 h-3.5" />
             {DAY_FULL[selectedDate.getDay()]}, {selectedDate.toLocaleDateString("en-IN", { month: "long", day: "numeric" })}
           </p>
-          {dateSlots.length === 0 ? (
-            <p className="text-xs text-gray-500 text-center py-2">No slots on this day.</p>
+          {loadingSlots ? (
+            <div className="flex justify-center py-4"><Loader2 className="w-4 h-4 text-teal-400 animate-spin" /></div>
+          ) : availableSlots.length === 0 ? (
+            <p className="text-xs text-gray-500 text-center py-2">No available slots on this day.</p>
+          ) : availableSlots.filter((s) => s.available).length === 0 ? (
+            <p className="text-xs text-gray-500 text-center py-2">All slots are booked for this day.</p>
           ) : (
             <div className="grid grid-cols-4 gap-1.5">
-              {dateSlots.map((time) => {
-                const iso = formatIso(selectedDate, time);
-                const isSelected = selected === iso;
-                const isPast = new Date(iso) <= new Date();
+              {availableSlots.filter((s) => s.available).map((slot) => {
+                const isSelected = selected === slot.isoDateTime;
                 return (
                   <button
-                    key={time}
-                    disabled={isPast}
-                    onClick={() => onSelect(iso)}
+                    key={slot.time}
+                    onClick={() => onSelect(slot.isoDateTime)}
                     className={`py-1.5 rounded-lg text-xs font-medium border transition-all ${
                       isSelected
                         ? "bg-teal-500 border-teal-400 text-white"
-                        : isPast
-                        ? "border-transparent text-gray-700 cursor-not-allowed"
                         : "border-gray-700 text-gray-300 hover:border-teal-500/50 hover:text-teal-300"
                     }`}
                   >
-                    {time}
+                    {slot.time}
                   </button>
                 );
               })}

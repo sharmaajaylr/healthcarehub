@@ -8,10 +8,11 @@ import { useToast } from "@/components/ui/use-toast";
 import { getAuthBackend } from "@/lib/authClient";
 import { AuthUser } from "@/lib/auth";
 import { LangCode } from "@/lib/i18n";
+import BookingChat from "@/components/BookingChat";
 import {
   ArrowLeft, Loader2, CalendarDays, Heart, HeartOff, X,
   Clock, CheckCircle2, XCircle, Calendar, FileText, Upload,
-  Download, RefreshCw, AlertCircle,
+  Download, RefreshCw, AlertCircle, Video, MessageSquare,
 } from "lucide-react";
 
 interface Props {
@@ -29,6 +30,7 @@ interface Booking {
   requestedAt: string;
   status: string;
   createdAt: string;
+  meetingUrl: string | null;
 }
 
 type ProfileTab = "bookings" | "favourites" | "records";
@@ -278,6 +280,7 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
                         onRescheduleDateChange={setRescheduleDate}
                         onRescheduleConfirm={handleReschedule}
                         reschedulingId={reschedulingId}
+                        userId={user.id}
                       />
                     ))}
                   </div>
@@ -299,6 +302,7 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
                         onRescheduleDateChange={() => {}}
                         onRescheduleConfirm={() => {}}
                         reschedulingId={null}
+                        userId={user.id}
                       />
                     ))}
                   </div>
@@ -457,7 +461,7 @@ export default function PatientProfile({ user, onBack, lang }: Props) {
   );
 }
 
-function BookingCard({ booking: b, onCancel, cancellingId, onReschedule, rescheduleTarget, rescheduleDate, onRescheduleDateChange, onRescheduleConfirm, reschedulingId }: {
+function BookingCard({ booking: b, onCancel, cancellingId, onReschedule, rescheduleTarget, rescheduleDate, onRescheduleDateChange, onRescheduleConfirm, reschedulingId, userId }: {
   booking: Booking;
   onCancel: (id: string) => void;
   cancellingId: string | null;
@@ -467,8 +471,11 @@ function BookingCard({ booking: b, onCancel, cancellingId, onReschedule, resched
   onRescheduleDateChange: (val: string) => void;
   onRescheduleConfirm: (id: string) => void;
   reschedulingId: string | null;
+  userId: string;
 }) {
+  const [chatOpen, setChatOpen] = useState(false);
   const isRescheduling = rescheduleTarget === b.id;
+  const showMeetingLink = b.status === "confirmed" && b.consultationMode === "online" && b.meetingUrl;
   return (
     <div className="bg-gray-900 border border-gray-800 rounded-2xl p-4">
       <div className="flex items-start gap-3">
@@ -488,6 +495,25 @@ function BookingCard({ booking: b, onCancel, cancellingId, onReschedule, resched
           </div>
           <p className="text-white font-medium text-sm">{b.patientName}</p>
           <p className="text-gray-400 text-xs mt-0.5">{new Date(b.requestedAt).toLocaleString()}</p>
+          {showMeetingLink && (
+            <a
+              href={b.meetingUrl!}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 rounded-lg bg-teal-500/15 border border-teal-500/30 text-teal-400 hover:bg-teal-500/25 transition-colors text-xs font-medium"
+            >
+              <Video className="w-3.5 h-3.5" /> Join Video Consultation
+            </a>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          <button
+            onClick={() => setChatOpen((o) => !o)}
+            className="p-1.5 rounded-lg text-gray-500 hover:text-teal-400 hover:bg-teal-500/10 transition-colors"
+            title="Chat"
+          >
+            <MessageSquare className="w-4 h-4" />
+          </button>
         </div>
         {b.status === "pending" && (
           <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -512,6 +538,11 @@ function BookingCard({ booking: b, onCancel, cancellingId, onReschedule, resched
           </div>
         )}
       </div>
+      {chatOpen && (
+        <div className="mt-3 pt-3 border-t border-gray-800">
+          <BookingChat bookingId={b.id} currentUserId={userId} currentUserRole="patient" />
+        </div>
+      )}
       {isRescheduling && (
         <div className="mt-3 pt-3 border-t border-gray-800 flex items-center gap-2">
           <Input

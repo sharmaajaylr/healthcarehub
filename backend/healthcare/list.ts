@@ -26,17 +26,21 @@ interface ListProfessionalsResponse {
   total: number;
 }
 
+const ORDER_CLAUSES: Record<string, string> = {
+  rating: "rating DESC, is_featured DESC",
+  experience: "years_of_experience DESC, is_featured DESC",
+  fee_asc: "consultation_fee ASC, is_featured DESC",
+  fee_desc: "consultation_fee DESC, is_featured DESC",
+};
+const DEFAULT_ORDER = "is_featured DESC, created_at ASC";
+const FTS_ORDER = "ts_rank(search_vector, tsq) DESC, is_featured DESC, rating DESC";
+
 function buildOrderClause(sortBy: string | undefined, hasFts: boolean): string {
-  if (hasFts && !sortBy) {
-    return "ts_rank(search_vector, tsq) DESC, is_featured DESC, rating DESC";
+  if (hasFts && !sortBy) return FTS_ORDER;
+  if (sortBy !== undefined && !Object.prototype.hasOwnProperty.call(ORDER_CLAUSES, sortBy)) {
+    return DEFAULT_ORDER;
   }
-  switch (sortBy) {
-    case "rating": return "rating DESC, is_featured DESC";
-    case "experience": return "years_of_experience DESC, is_featured DESC";
-    case "fee_asc": return "consultation_fee ASC, is_featured DESC";
-    case "fee_desc": return "consultation_fee DESC, is_featured DESC";
-    default: return "is_featured DESC, created_at ASC";
-  }
+  return sortBy ? ORDER_CLAUSES[sortBy] : DEFAULT_ORDER;
 }
 
 export const listProfessionals = api<ListProfessionalsParams, ListProfessionalsResponse>(

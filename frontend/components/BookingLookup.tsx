@@ -1,10 +1,11 @@
 import { useState } from "react";
-import backend from "~backend/client";
 import type { Booking } from "~backend/bookings/types";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Search, Loader2, CalendarDays, Video, Building2, CheckCircle2, XCircle, Clock } from "lucide-react";
+import { Search, Loader2, CalendarDays, Video, Building2, CheckCircle2, XCircle, Clock, LogIn } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import { getAuthBackend } from "@/lib/authClient";
+import { getSavedUser } from "@/lib/auth";
 
 function statusIcon(status: string) {
   switch (status) {
@@ -39,14 +40,17 @@ export default function BookingLookup({ onBack }: Props) {
   const [searched, setSearched] = useState(false);
   const { toast } = useToast();
 
+  const currentUser = getSavedUser();
+  const authBe = getAuthBackend();
+
   const handleSearch = async () => {
-    if (!email.trim()) {
-      toast({ title: "Error", description: "Please enter your email address.", variant: "destructive" });
+    if (!currentUser) {
+      toast({ title: "Login required", description: "Please sign in to view your bookings.", variant: "destructive" });
       return;
     }
     setLoading(true);
     try {
-      const resp = await backend.bookings.listBookings({ contactEmail: email.trim() });
+      const resp = await authBe.bookings.listBookings({ contactEmail: email.trim() || undefined });
       setBookings(resp.bookings);
       setSearched(true);
 
@@ -55,7 +59,7 @@ export default function BookingLookup({ onBack }: Props) {
       await Promise.all(
         uniqueProfIds.map(async (id) => {
           try {
-            const prof = await backend.healthcare.getProfessional({ id });
+            const prof = await authBe.healthcare.getProfessional({ id });
             names[id] = prof.name;
           } catch {
             names[id] = id;
@@ -84,24 +88,32 @@ export default function BookingLookup({ onBack }: Props) {
         <p className="text-gray-400 text-sm">Enter your email address to look up all your appointments.</p>
       </div>
 
-      <div className="flex gap-3 mb-8">
-        <Input
-          type="email"
-          placeholder="your@email.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-          className="bg-gray-900 border-gray-700 text-white placeholder:text-gray-500 focus:border-purple-500 flex-1"
-        />
-        <Button
-          onClick={handleSearch}
-          disabled={loading}
-          className="bg-purple-600 hover:bg-purple-700 text-white gap-2"
-        >
-          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-          Search
-        </Button>
-      </div>
+      {!currentUser ? (
+        <div className="bg-purple-500/10 border border-purple-500/20 rounded-2xl p-6 text-center space-y-3 mb-8">
+          <LogIn className="w-8 h-8 text-purple-400 mx-auto" />
+          <p className="text-white font-medium">Sign in to view your bookings</p>
+          <p className="text-gray-400 text-sm">Your booking history is protected. Please log in to access it securely.</p>
+        </div>
+      ) : (
+        <div className="flex gap-3 mb-8">
+          <Input
+            type="email"
+            placeholder={currentUser.email}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+            className="bg-gray-900 border-gray-700 text-white placeholder:text-gray-500 focus:border-purple-500 flex-1"
+          />
+          <Button
+            onClick={handleSearch}
+            disabled={loading}
+            className="bg-purple-600 hover:bg-purple-700 text-white gap-2"
+          >
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+            Search
+          </Button>
+        </div>
+      )}
 
       {searched && (
         bookings.length === 0 ? (

@@ -63,6 +63,42 @@ export const createCoupon = api<CreateCouponParams, Coupon>(
   }
 );
 
+interface ListCouponsResponse {
+  coupons: Coupon[];
+}
+
+export const listCoupons = api<void, ListCouponsResponse>(
+  { expose: true, auth: true, method: "GET", path: "/platform/coupons" },
+  async () => {
+    const authData = getAuthData()!;
+    if (authData.role !== "admin") throw APIError.permissionDenied("admin access required");
+
+    const rows = await db.queryAll<CouponRow>`
+      SELECT * FROM coupons ORDER BY created_at DESC
+    `;
+    return { coupons: rows.map(rowToCoupon) };
+  }
+);
+
+interface ToggleCouponParams {
+  code: string;
+}
+
+export const toggleCoupon = api<ToggleCouponParams, Coupon>(
+  { expose: true, auth: true, method: "PATCH", path: "/platform/coupons/:code" },
+  async ({ code }) => {
+    const authData = getAuthData()!;
+    if (authData.role !== "admin") throw APIError.permissionDenied("admin access required");
+
+    const row = await db.queryRow<CouponRow>`
+      UPDATE coupons SET is_active = NOT is_active WHERE code = ${code.toUpperCase()} RETURNING *
+    `;
+    if (!row) throw APIError.notFound(`Coupon "${code}" not found`);
+
+    return rowToCoupon(row);
+  }
+);
+
 interface ValidateCouponParams {
   code: Query<string>;
 }

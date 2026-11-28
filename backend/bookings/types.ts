@@ -10,6 +10,7 @@ export interface Booking {
   requestedAt: string;
   status: BookingStatus;
   createdAt: string;
+  meetingUrl: string | null;
 }
 
 export interface BookingRow {
@@ -21,6 +22,7 @@ export interface BookingRow {
   requested_at: Date;
   status: string;
   created_at: Date;
+  meeting_url: string | null;
 }
 
 export function rowToBooking(row: BookingRow): Booking {
@@ -33,6 +35,7 @@ export function rowToBooking(row: BookingRow): Booking {
     requestedAt: row.requested_at.toISOString(),
     status: row.status as BookingStatus,
     createdAt: row.created_at.toISOString(),
+    meetingUrl: row.meeting_url ?? null,
   };
 }
 

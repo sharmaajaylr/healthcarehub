@@ -117,8 +117,12 @@ function getBody(event: BookingEvent): string {
   switch (event.eventType) {
     case "created":
       return `Dear ${event.patientName},\n\nYour appointment request with ${event.professionalName} has been received.\n\nDate & Time: ${dateStr}\nMode: ${event.consultationMode}\n\nWe will notify you once it is confirmed.\n\nThank you,\nHealthCare Hub`;
-    case "confirmed":
-      return `Dear ${event.patientName},\n\nYour appointment with ${event.professionalName} has been confirmed!\n\nDate & Time: ${dateStr}\nMode: ${event.consultationMode}\n\nPlease be ready 5 minutes before your appointment.\n\nThank you,\nHealthCare Hub`;
+    case "confirmed": {
+      const meetingLine = event.consultationMode === "online" && event.meetingUrl
+        ? `\nVideo Consultation Link: ${event.meetingUrl}\n`
+        : "";
+      return `Dear ${event.patientName},\n\nYour appointment with ${event.professionalName} has been confirmed!\n\nDate & Time: ${dateStr}\nMode: ${event.consultationMode}${meetingLine}\nPlease be ready 5 minutes before your appointment.\n\nThank you,\nHealthCare Hub`;
+    }
     case "cancelled":
       return `Dear ${event.patientName},\n\nUnfortunately, your appointment with ${event.professionalName} scheduled for ${dateStr} has been cancelled.\n\nPlease book a new appointment at your convenience.\n\nThank you,\nHealthCare Hub`;
     case "reminder":

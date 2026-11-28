@@ -12,6 +12,7 @@ export interface BookingEvent {
   requestedAt: string;
   status: string;
   eventType: BookingEventType;
+  meetingUrl?: string | null;
 }
 
 export const bookingEventsTopic = new Topic<BookingEvent>("booking-events", {

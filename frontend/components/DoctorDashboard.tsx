@@ -8,10 +8,12 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import BookingChat from "@/components/BookingChat";
 import {
   TrendingUp, IndianRupee, Clock, CalendarDays, Users, CheckCircle2,
   Loader2, Pencil, ChevronRight, BarChart3, Wallet, CircleDollarSign,
   AlertCircle, Clock3, Plus, Trash2, Upload, ImageIcon, FileText, Save,
+  Pill, Download, MessageSquare,
 } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { AuthUser } from "@/lib/auth";
@@ -67,6 +69,12 @@ export default function DoctorDashboard({ user, lang }: Props) {
   const [notesText, setNotesText] = useState<Record<string, string>>({});
   const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
 
+  const [chatOpenId, setChatOpenId] = useState<string | null>(null);
+  const [prescriptionOpenId, setPrescriptionOpenId] = useState<string | null>(null);
+  const [prescriptionForm, setPrescriptionForm] = useState<Record<string, { medicineName: string; dosage: string; frequency: string; duration: string; instructions: string }>>({});
+  const [savingPrescriptionId, setSavingPrescriptionId] = useState<string | null>(null);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
+
   useEffect(() => {
     backend.healthcare.getMyProfessionalProfile()
       .then((p) => {
@@ -89,7 +97,7 @@ export default function DoctorDashboard({ user, lang }: Props) {
       .finally(() => setLoadingEarnings(false));
 
     setLoadingBookings(true);
-    backend.bookings.listBookingsByProfessional({ id: professional.id })
+    getAuthBackend().bookings.listBookingsByProfessional({ id: professional.id })
       .then((resp) => setBookings(resp.bookings))
       .catch(console.error)
       .finally(() => setLoadingBookings(false));
@@ -193,6 +201,79 @@ export default function DoctorDashboard({ user, lang }: Props) {
 
   const handleRemoveSlot = (idx: number) => {
     setAvailabilitySlots((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const getDefaultPrescriptionForm = () => ({ medicineName: "", dosage: "", frequency: "", duration: "", instructions: "" });
+
+  const handleSavePrescription = async (bookingId: string) => {
+    const form = prescriptionForm[bookingId];
+    if (!form?.medicineName.trim() || !form?.dosage.trim() || !form?.frequency.trim() || !form?.duration.trim()) {
+      toast({ title: "Error", description: "All fields except instructions are required.", variant: "destructive" });
+      return;
+    }
+    setSavingPrescriptionId(bookingId);
+    try {
+      const authBe = getAuthBackend();
+      await authBe.bookings.createPrescription({
+        id: bookingId,
+        medicineName: form.medicineName,
+        dosage: form.dosage,
+        frequency: form.frequency,
+        duration: form.duration,
+        instructions: form.instructions || undefined,
+      });
+      toast({ title: "Prescription saved!" });
+      setPrescriptionOpenId(null);
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to save prescription.", variant: "destructive" });
+    } finally {
+      setSavingPrescriptionId(null);
+    }
+  };
+
+  const handleDownloadPrescriptionPdf = async (bookingId: string, patientName: string) => {
+    setDownloadingPdfId(bookingId);
+    try {
+      const authBe = getAuthBackend();
+      const p = await authBe.bookings.getPrescription({ id: bookingId });
+      const html = `<!DOCTYPE html><html><head><title>Prescription</title><style>
+        body{font-family:Georgia,serif;max-width:600px;margin:40px auto;color:#111}
+        h1{font-size:22px;border-bottom:2px solid #111;padding-bottom:8px}
+        .row{margin:6px 0;font-size:14px}
+        .label{font-weight:bold;display:inline-block;width:120px}
+        .rx{font-size:28px;font-style:italic;margin:16px 0 8px}
+        .footer{font-size:11px;color:#666;border-top:1px solid #ccc;padding-top:8px;margin-top:24px}
+        @media print{button{display:none}}
+      </style></head><body>
+        <h1>Medical Prescription</h1>
+        <div class="row"><span class="label">Patient:</span> ${p.patientName}</div>
+        <div class="row"><span class="label">Date:</span> ${new Date(p.createdAt).toLocaleDateString()}</div>
+        <div class="rx">Rx</div>
+        <div class="row"><span class="label">Medicine:</span> ${p.medicineName}</div>
+        <div class="row"><span class="label">Dosage:</span> ${p.dosage}</div>
+        <div class="row"><span class="label">Frequency:</span> ${p.frequency}</div>
+        <div class="row"><span class="label">Duration:</span> ${p.duration}</div>
+        ${p.instructions ? `<div class="row"><span class="label">Instructions:</span> ${p.instructions}</div>` : ""}
+        <div class="footer">HealthCare Hub &ndash; This prescription is digitally generated.</div>
+        <script>window.onload=()=>{window.print()}</script>
+      </body></html>`;
+      const blob = new Blob([html], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, "_blank");
+      if (!win) {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `prescription-${patientName.replace(/\s+/g, "-").toLowerCase()}.html`;
+        a.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to download prescription.", variant: "destructive" });
+    } finally {
+      setDownloadingPdfId(null);
+    }
   };
 
   const handleSaveNote = async (bookingId: string) => {
@@ -404,16 +485,123 @@ export default function DoctorDashboard({ user, lang }: Props) {
                           </span>
                         </div>
                         <button
+                          onClick={() => setChatOpenId(chatOpenId === b.id ? null : b.id)}
+                          className="ml-2 p-1.5 rounded-lg text-gray-500 hover:text-teal-400 hover:bg-teal-500/10 transition-colors"
+                          title="Chat"
+                        >
+                          <MessageSquare className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            const nextId = prescriptionOpenId === b.id ? null : b.id;
+                            setPrescriptionOpenId(nextId);
+                            if (nextId && !prescriptionForm[b.id]) {
+                              setPrescriptionForm((prev) => ({ ...prev, [b.id]: getDefaultPrescriptionForm() }));
+                            }
+                          }}
+                          className="ml-1 p-1.5 rounded-lg text-gray-500 hover:text-purple-400 hover:bg-purple-500/10 transition-colors"
+                          title="Prescription"
+                        >
+                          <Pill className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDownloadPrescriptionPdf(b.id, b.patientName)}
+                          disabled={downloadingPdfId === b.id}
+                          className="ml-1 p-1.5 rounded-lg text-gray-500 hover:text-blue-400 hover:bg-blue-500/10 transition-colors disabled:opacity-40"
+                          title="Download Prescription PDF"
+                        >
+                          {downloadingPdfId === b.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                        </button>
+                        <button
                           onClick={() => {
                             setNotesOpenId(notesOpenId === b.id ? null : b.id);
                             if (!notesText[b.id]) setNotesText((prev) => ({ ...prev, [b.id]: "" }));
                           }}
-                          className="ml-2 p-1.5 rounded-lg text-gray-500 hover:text-teal-400 hover:bg-teal-500/10 transition-colors"
+                          className="ml-1 p-1.5 rounded-lg text-gray-500 hover:text-teal-400 hover:bg-teal-500/10 transition-colors"
                           title="Add Notes"
                         >
                           <FileText className="w-4 h-4" />
                         </button>
                       </div>
+                      {chatOpenId === b.id && (
+                        <div className="mx-5 mb-4">
+                          <BookingChat bookingId={b.id} currentUserId={user.id} currentUserRole={user.role} />
+                        </div>
+                      )}
+                      {prescriptionOpenId === b.id && (
+                        <div className="mx-5 mb-4 bg-purple-500/5 border border-purple-500/20 rounded-xl p-3 space-y-3">
+                          <p className="text-xs text-purple-400 font-medium flex items-center gap-1.5">
+                            <Pill className="w-3.5 h-3.5" /> Prescription
+                          </p>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="text-xs text-gray-400 mb-1 block">Medicine Name</label>
+                              <Input
+                                placeholder="e.g. Paracetamol"
+                                value={prescriptionForm[b.id]?.medicineName ?? ""}
+                                onChange={(e) => setPrescriptionForm((prev) => ({ ...prev, [b.id]: { ...prev[b.id], medicineName: e.target.value } }))}
+                                className="bg-gray-900 border-gray-700 text-white text-xs h-8"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-400 mb-1 block">Dosage</label>
+                              <Input
+                                placeholder="e.g. 500mg"
+                                value={prescriptionForm[b.id]?.dosage ?? ""}
+                                onChange={(e) => setPrescriptionForm((prev) => ({ ...prev, [b.id]: { ...prev[b.id], dosage: e.target.value } }))}
+                                className="bg-gray-900 border-gray-700 text-white text-xs h-8"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-400 mb-1 block">Frequency</label>
+                              <Input
+                                placeholder="e.g. Twice daily"
+                                value={prescriptionForm[b.id]?.frequency ?? ""}
+                                onChange={(e) => setPrescriptionForm((prev) => ({ ...prev, [b.id]: { ...prev[b.id], frequency: e.target.value } }))}
+                                className="bg-gray-900 border-gray-700 text-white text-xs h-8"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-400 mb-1 block">Duration</label>
+                              <Input
+                                placeholder="e.g. 7 days"
+                                value={prescriptionForm[b.id]?.duration ?? ""}
+                                onChange={(e) => setPrescriptionForm((prev) => ({ ...prev, [b.id]: { ...prev[b.id], duration: e.target.value } }))}
+                                className="bg-gray-900 border-gray-700 text-white text-xs h-8"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="text-xs text-gray-400 mb-1 block">Instructions (optional)</label>
+                            <Textarea
+                              placeholder="Take after food, avoid alcohol..."
+                              value={prescriptionForm[b.id]?.instructions ?? ""}
+                              onChange={(e) => setPrescriptionForm((prev) => ({ ...prev, [b.id]: { ...prev[b.id], instructions: e.target.value } }))}
+                              rows={2}
+                              className="bg-gray-900 border-gray-700 text-white text-xs resize-none placeholder:text-gray-600"
+                            />
+                          </div>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              onClick={() => handleSavePrescription(b.id)}
+                              disabled={savingPrescriptionId === b.id}
+                              className="bg-purple-600 hover:bg-purple-700 text-white h-7 text-xs flex items-center gap-1.5"
+                            >
+                              {savingPrescriptionId === b.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                              Save Prescription
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setPrescriptionOpenId(null)}
+                              className="h-7 text-xs text-gray-400 hover:text-white"
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                       {notesOpenId === b.id && (
                         <div className="mx-5 mb-4 bg-gray-800/60 border border-teal-500/20 rounded-xl p-3 space-y-2">
                           <p className="text-xs text-teal-400 font-medium flex items-center gap-1.5">

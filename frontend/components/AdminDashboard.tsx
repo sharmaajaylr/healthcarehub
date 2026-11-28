@@ -6,10 +6,20 @@ import { useToast } from "@/components/ui/use-toast";
 import { getAuthBackend } from "@/lib/authClient";
 import {
   Settings, IndianRupee, CalendarDays, Loader2, CheckCircle2, Star,
-  BarChart3, RefreshCw, Shield, XCircle, Download,
+  BarChart3, RefreshCw, Shield, XCircle, Download, Tag, Plus, ToggleLeft, ToggleRight,
 } from "lucide-react";
 
-type AdminTab = "bookings" | "earnings" | "config";
+type AdminTab = "bookings" | "earnings" | "coupons" | "config";
+
+interface Coupon {
+  code: string;
+  discountPct: number;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
 
 interface Booking {
   id: string;
@@ -45,15 +55,20 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<AdminTab>("bookings");
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [earnings, setEarnings] = useState<Earning[]>([]);
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [config, setConfig] = useState<Config | null>(null);
   const [loadingBookings, setLoadingBookings] = useState(false);
   const [loadingEarnings, setLoadingEarnings] = useState(false);
+  const [loadingCoupons, setLoadingCoupons] = useState(false);
   const [loadingConfig, setLoadingConfig] = useState(false);
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const [featuringId, setFeaturingId] = useState<string | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
   const [bookingActionId, setBookingActionId] = useState<string | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [togglingCoupon, setTogglingCoupon] = useState<string | null>(null);
+  const [creatingCoupon, setCreatingCoupon] = useState(false);
+  const [couponForm, setCouponForm] = useState({ code: "", discountPct: "", maxUses: "", expiresAt: "" });
   const [configForm, setConfigForm] = useState({ platformFeePct: "", doctorPayoutPct: "", currency: "", minConsultationFee: "" });
   const { toast } = useToast();
 
@@ -103,11 +118,63 @@ export default function AdminDashboard() {
     }
   }, []);
 
+  const fetchCoupons = useCallback(async () => {
+    setLoadingCoupons(true);
+    try {
+      const resp = await authBe.platform.listCoupons();
+      setCoupons(resp.coupons);
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to load coupons.", variant: "destructive" });
+    } finally {
+      setLoadingCoupons(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (activeTab === "bookings") fetchBookings();
     if (activeTab === "earnings") fetchEarnings();
+    if (activeTab === "coupons") fetchCoupons();
     if (activeTab === "config") fetchConfig();
   }, [activeTab]);
+
+  const handleToggleCoupon = async (code: string) => {
+    setTogglingCoupon(code);
+    try {
+      const updated = await authBe.platform.toggleCoupon({ code });
+      setCoupons((prev) => prev.map((c) => (c.code === code ? { ...c, isActive: updated.isActive } : c)));
+      toast({ title: `Coupon ${updated.isActive ? "activated" : "deactivated"}.` });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "Failed to toggle coupon.", variant: "destructive" });
+    } finally {
+      setTogglingCoupon(null);
+    }
+  };
+
+  const handleCreateCoupon = async () => {
+    if (!couponForm.code.trim() || !couponForm.discountPct) {
+      toast({ title: "Error", description: "Code and discount % are required.", variant: "destructive" });
+      return;
+    }
+    setCreatingCoupon(true);
+    try {
+      const newCoupon = await authBe.platform.createCoupon({
+        code: couponForm.code.trim(),
+        discountPct: parseFloat(couponForm.discountPct),
+        maxUses: couponForm.maxUses ? parseInt(couponForm.maxUses, 10) : undefined,
+        expiresAt: couponForm.expiresAt || undefined,
+      });
+      setCoupons((prev) => [newCoupon, ...prev]);
+      setCouponForm({ code: "", discountPct: "", maxUses: "", expiresAt: "" });
+      toast({ title: "Coupon created!" });
+    } catch (err: any) {
+      console.error(err);
+      toast({ title: "Error", description: err?.message ?? "Failed to create coupon.", variant: "destructive" });
+    } finally {
+      setCreatingCoupon(false);
+    }
+  };
 
   const handleSettle = async (earningId: string) => {
     setSettlingId(earningId);
@@ -199,6 +266,7 @@ export default function AdminDashboard() {
   const TABS: { id: AdminTab; label: string; icon: React.ElementType }[] = [
     { id: "bookings", label: "All Bookings", icon: CalendarDays },
     { id: "earnings", label: "Earnings", icon: IndianRupee },
+    { id: "coupons", label: "Coupons", icon: Tag },
     { id: "config", label: "Platform Config", icon: Settings },
   ];
 
@@ -356,6 +424,135 @@ export default function AdminDashboard() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {activeTab === "coupons" && (
+        <div className="space-y-6">
+          <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6 space-y-4">
+            <h3 className="font-semibold text-white flex items-center gap-2">
+              <Plus className="w-4 h-4 text-amber-400" /> Create New Coupon
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Code</label>
+                <Input
+                  placeholder="SAVE20"
+                  value={couponForm.code}
+                  onChange={(e) => setCouponForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
+                  className="bg-gray-800 border-gray-700 text-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Discount %</label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={100}
+                  placeholder="20"
+                  value={couponForm.discountPct}
+                  onChange={(e) => setCouponForm((f) => ({ ...f, discountPct: e.target.value }))}
+                  className="bg-gray-800 border-gray-700 text-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Max Uses (0 = unlimited)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  value={couponForm.maxUses}
+                  onChange={(e) => setCouponForm((f) => ({ ...f, maxUses: e.target.value }))}
+                  className="bg-gray-800 border-gray-700 text-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Expires At (optional)</label>
+                <Input
+                  type="date"
+                  value={couponForm.expiresAt}
+                  onChange={(e) => setCouponForm((f) => ({ ...f, expiresAt: e.target.value }))}
+                  className="bg-gray-800 border-gray-700 text-white text-sm"
+                />
+              </div>
+            </div>
+            <Button
+              onClick={handleCreateCoupon}
+              disabled={creatingCoupon}
+              className="bg-amber-500 hover:bg-amber-600 text-white flex items-center gap-2"
+            >
+              {creatingCoupon && <Loader2 className="w-4 h-4 animate-spin" />}
+              {creatingCoupon ? "Creating..." : "Create Coupon"}
+            </Button>
+          </div>
+
+          <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-800">
+              <h3 className="font-semibold text-white flex items-center gap-2">
+                <Tag className="w-4 h-4 text-amber-400" /> All Coupons
+              </h3>
+              <Button size="sm" variant="ghost" onClick={fetchCoupons} className="text-gray-400 hover:text-white gap-1.5">
+                <RefreshCw className="w-3.5 h-3.5" /> Refresh
+              </Button>
+            </div>
+            {loadingCoupons ? (
+              <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 text-amber-400 animate-spin" /></div>
+            ) : coupons.length === 0 ? (
+              <div className="text-center py-16 text-gray-500">No coupons yet.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-gray-500 uppercase tracking-wider">
+                      <th className="px-5 py-3">Code</th>
+                      <th className="px-5 py-3">Discount</th>
+                      <th className="px-5 py-3">Usage</th>
+                      <th className="px-5 py-3">Expires</th>
+                      <th className="px-5 py-3">Status</th>
+                      <th className="px-5 py-3">Toggle</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-800">
+                    {coupons.map((c) => (
+                      <tr key={c.code} className="hover:bg-gray-800/30 transition-colors">
+                        <td className="px-5 py-3 font-mono text-white font-semibold">{c.code}</td>
+                        <td className="px-5 py-3 text-amber-400 font-semibold">{c.discountPct}%</td>
+                        <td className="px-5 py-3 text-gray-400">
+                          {c.usedCount}{c.maxUses > 0 ? ` / ${c.maxUses}` : " / ∞"}
+                        </td>
+                        <td className="px-5 py-3 text-gray-400">
+                          {c.expiresAt ? new Date(c.expiresAt).toLocaleDateString() : "Never"}
+                        </td>
+                        <td className="px-5 py-3">
+                          <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${
+                            c.isActive ? "bg-green-500/10 text-green-400" : "bg-red-500/10 text-red-400"
+                          }`}>
+                            {c.isActive ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3">
+                          <button
+                            onClick={() => handleToggleCoupon(c.code)}
+                            disabled={togglingCoupon === c.code}
+                            className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors disabled:opacity-40"
+                          >
+                            {togglingCoupon === c.code ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : c.isActive ? (
+                              <ToggleRight className="w-5 h-5 text-green-400" />
+                            ) : (
+                              <ToggleLeft className="w-5 h-5 text-gray-500" />
+                            )}
+                            {c.isActive ? "Deactivate" : "Activate"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
